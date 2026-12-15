@@ -1,4 +1,4 @@
-const CACHE_NAME = 'penco-field-logger-v1';
+const CACHE_NAME = 'penco-field-logger-v2';
 const APP_SHELL = [
   './',
   './index.html',

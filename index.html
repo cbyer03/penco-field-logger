@@ -1266,7 +1266,10 @@
         <div class="card">
           <div class="card-title">
             <span>Cached Survey Projects</span>
-            <button type="button" id="btnExportJson" class="btn btn-outline btn-sm">Export Backup JSON</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <button type="button" id="btnSyncProjectsDb" class="btn btn-primary btn-sm">Sync from Penco DB</button>
+              <button type="button" id="btnExportJson" class="btn btn-outline btn-sm">Export Backup JSON</button>
+            </div>
           </div>
           <div id="projectList"></div>
         </div>
@@ -1783,12 +1786,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         if (typeof updateStatusHeader === "function") updateStatusHeader();
       }
 
-      const DEFAULT_PROJECTS = [
-        { code: "SO26045", county: "Ellis Co. — KDOT / County", desc: "S12-T14S-R18W_EL Bridge Topo & Control", status: "active" },
-        { code: "SO26051", county: "Gove Co. — Private", desc: "S04-T13S-R28W_GO Boundary & Section Corners", status: "active" },
-        { code: "KD26018", county: "Russell Co. — KDOT", desc: "US-281 Mill & Overlay Surfacing Survey", status: "active" },
-        { code: "KI26009", county: "Hays — City", desc: "Vine St. Water/Sewer Utility As-Builts", status: "closed" }
-      ];
+      const SAMPLE_PROJECT_CODES = ["SO26045", "SO26051", "KD26018", "KI26009"];
 
       const DEFAULT_SETTINGS = {
         id: "main",
@@ -2065,9 +2063,12 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
                   <span class="badge badge-type">${count} logs${pending ? ` (${pending} pending)` : ""}</span>
                 </div>
               </div>
-              <div style="margin-top:8px;">
+              <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
                 <button type="button" class="btn btn-outline btn-sm" data-toggle-proj-status="${escapeHtml(p.code)}">
                   ${st === "closed" ? "Reopen as Active" : "Mark Closed"}
+                </button>
+                <button type="button" class="btn btn-danger btn-sm" data-delete-proj="${escapeHtml(p.code)}">
+                  Remove Cached Project
                 </button>
               </div>
             </div>
@@ -3057,14 +3058,63 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         }
       }
 
+      async function syncProjectsFromSupabase(showToastMsg) {
+        if (!appSettings.supaUrl || !appSettings.supaKey) return;
+        if (!isEffectivelyOnline()) {
+          if (showToastMsg) showToast("Offline — using cached projects.");
+          return;
+        }
+        if (!currentSession || !currentSession.access_token) {
+          if (showToastMsg) {
+            document.getElementById("authModal").classList.add("show");
+            showToast("Sign in with your Penco account to sync projects.");
+          }
+          return;
+        }
+        const baseUrl = appSettings.supaUrl.replace(/\/+$/, "");
+        try {
+          const res = await fetch(`${baseUrl}/rest/v1/projects?select=id,project_number,project_title,status,county_code,location_plss,client_name&order=opened_at.desc&limit=500`, {
+            headers: authHeaders()
+          });
+          if (res.status === 401) {
+            if (showToastMsg) {
+              document.getElementById("authModal").classList.add("show");
+              showToast("HTTP 401 — Please sign in with your Penco account.");
+            }
+            return;
+          }
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const rows = await res.json();
+          let count = 0;
+          for (const r of rows) {
+            if (!r.project_number) continue;
+            const meta = [r.county_code, r.location_plss, r.client_name].filter(Boolean).join(" — ");
+            await idbPut("projects", {
+              code: String(r.project_number).trim(),
+              county: meta || "Penco Project",
+              desc: r.project_title || r.project_number,
+              status: String(r.status || "Active").toLowerCase() === "closed" ? "closed" : "active"
+            });
+            count++;
+          }
+          await renderProjects();
+          if (showToastMsg) showToast(`Synced ${count} project(s) from Penco DB`);
+        } catch (err) {
+          if (showToastMsg) showToast("Project sync failed: " + (err.message || "Unknown error"));
+        }
+      }
+
       /* ---------------- Event Wiring & Init ---------------- */
       async function init() {
         db = await openDB();
 
-        // Seed default projects if empty
+        // Remove old built-in sample projects if they have no local logs
         const existingProjects = await idbGetAll("projects");
-        if (!existingProjects.length) {
-          for (const p of DEFAULT_PROJECTS) await idbPut("projects", p);
+        const existingLogs = await idbGetAll("logs");
+        for (const p of existingProjects) {
+          if (SAMPLE_PROJECT_CODES.includes(p.code) && !existingLogs.some((l) => l.projectCode === p.code)) {
+            await idbDelete("projects", p.code);
+          }
         }
 
         // Load settings
@@ -3099,7 +3149,8 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
 
         // GPS & Save
         document.getElementById("btnGrabGps").addEventListener("click", grabGps);
-        refreshLoggerSession();        document.getElementById("btnAuthPill").addEventListener("click", () => {
+        await refreshLoggerSession();
+        await syncProjectsFromSupabase(false);        document.getElementById("btnAuthPill").addEventListener("click", () => {
           document.getElementById("authErrMsg").style.display = "none";
           document.getElementById("authModal").classList.add("show");
         });
@@ -3115,6 +3166,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
           if (error) { errEl.textContent = error.message; errEl.style.display = "block"; return; }
           currentSession = data.session;
           await refreshLoggerSession();
+          await syncProjectsFromSupabase(true);
           document.getElementById("authModal").classList.remove("show");
           showToast("Signed in as " + (currentSession?.user?.email || "user"));
           
@@ -3285,6 +3337,8 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         });
 
         // Add project
+        document.getElementById("btnSyncProjectsDb").addEventListener("click", () => syncProjectsFromSupabase(true));
+
         document.getElementById("btnAddProject").addEventListener("click", async () => {
           const code = document.getElementById("newProjCode").value.trim().toUpperCase();
           const county = document.getElementById("newProjCounty").value.trim();
@@ -3431,6 +3485,25 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
           }
         });
         document.getElementById("projectList").addEventListener("click", async (e) => {
+          const delBtn = e.target.closest("[data-delete-proj]");
+          if (delBtn) {
+            const code = delBtn.dataset.deleteProj;
+            const allLogs = await idbGetAll("logs");
+            const projLogs = allLogs.filter((l) => l.projectCode === code);
+            const pendingCount = projLogs.filter((l) => l.syncStatus !== "synced").length;
+            const msg = pendingCount
+              ? `Remove cached project ${code}? It still has ${pendingCount} UNSYNCED local log(s) that will be deleted from this device (Supabase records are not affected).`
+              : `Remove cached project ${code} and its ${projLogs.length} local cached log(s) from this device? (Already-synced Supabase records are not deleted.)`;
+            if (!confirm(msg)) return;
+            await idbDelete("projects", code);
+            for (const l of projLogs) await idbDelete("logs", l.id);
+            await renderProjects();
+            await renderQueue();
+            await updateStatusHeader();
+            if (leafletMap) refreshMapMarkers(true);
+            showToast(`Removed cached project ${code}`);
+            return;
+          }
           const btn = e.target.closest("[data-toggle-proj-status]");
           if (!btn) return;
           const proj = await idbGet("projects", btn.dataset.toggleProjStatus);
