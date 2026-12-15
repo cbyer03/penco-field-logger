@@ -1,0 +1,3469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Penco Field Survey Logger — Offline-First Supabase Sync</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <meta name="theme-color" content="#1b365d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Penco Logger" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --navy: #1b365d;
+      --navy-dark: #112440;
+      --slate: #2c5282;
+      --amber: #d97706;
+      --amber-light: #fef3c7;
+      --amber-dark: #b45309;
+      --green: #15803d;
+      --green-bg: #dcfce7;
+      --red: #b91c1c;
+      --red-bg: #fee2e2;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+      --radius: 12px;
+      --shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    /* App Shell */
+    .app-shell {
+      max-width: 720px;
+      margin: 0 auto;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding-bottom: 84px;
+    }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: var(--navy);
+      color: #fff;
+      padding: 12px 16px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.18);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: var(--amber);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .brand-text h1 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .brand-text p {
+      margin: 0;
+      font-size: 11px;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.2);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.1s ease;
+    }
+
+    .status-pill:active { transform: scale(0.97); }
+    .status-pill.online { background: rgba(21, 128, 61, 0.9); color: #fff; }
+    .status-pill.offline { background: var(--amber); color: #111827; }
+    .status-pill.pending { background: #1d4ed8; color: #fff; }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Main Content */
+    .main {
+      padding: 14px;
+      flex: 1;
+    }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-title {
+      margin: 0 0 10px;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--navy);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    /* Segmented Type Selector */
+    .seg-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    @media (min-width: 520px) {
+      .seg-grid { grid-template-columns: repeat(5, 1fr); }
+    }
+
+    .seg-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      padding: 10px 6px;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: #f8fafc;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      min-height: 60px;
+      transition: all 0.15s ease;
+    }
+
+    .seg-btn.active {
+      border-color: var(--navy);
+      background: #eff6ff;
+      color: var(--navy);
+    }
+
+    /* Form Controls */
+    .field {
+      margin-bottom: 12px;
+    }
+
+    .field:last-child { margin-bottom: 0; }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .row-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    label {
+      display: block;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="url"],
+    input[type="password"],
+    input[type="datetime-local"],
+    select,
+    textarea {
+      width: 100%;
+      padding: 11px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      font-size: 15px;
+      font-family: inherit;
+      color: var(--text);
+      background: #fff;
+      min-height: 44px;
+    }
+
+    textarea {
+      min-height: 92px;
+      resize: vertical;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--slate);
+      box-shadow: 0 0 0 3px rgba(44, 82, 130, 0.15);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 46px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: none;
+      font-size: 15px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: opacity 0.15s, transform 0.1s;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-block { width: 100%; }
+    .btn-primary { background: var(--navy); color: #fff; }
+    .btn-amber { background: var(--amber); color: #111827; }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-outline { background: #fff; color: var(--navy); border: 1.5px solid var(--navy); }
+    .btn-danger { background: var(--red-bg); color: var(--red); border: 1px solid #fecaca; }
+    .btn-sm { min-height: 36px; padding: 6px 12px; font-size: 13px; border-radius: 8px; }
+
+    /* GPS Box */
+    .gps-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+    }
+
+    .gps-coords {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12.5px;
+      color: var(--text);
+    }
+
+    /* Photo Capture */
+    .photo-drop {
+      border: 2px dashed var(--slate);
+      border-radius: 10px;
+      background: #f8fafc;
+      padding: 14px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .photo-item {
+      position: relative;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: #fff;
+    }
+
+    .photo-item img {
+      width: 100%;
+      height: 92px;
+      object-fit: cover;
+      display: block;
+    }
+
+    .photo-item .photo-meta {
+      padding: 4px 6px;
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .photo-remove {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(15, 23, 42, 0.78);
+      color: #fff;
+      font-weight: 700;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    /* Badges */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .badge-pending { background: var(--amber-light); color: var(--amber-dark); }
+    .badge-synced { background: var(--green-bg); color: var(--green); }
+    .badge-error { background: var(--red-bg); color: var(--red); }
+    .badge-type { background: #e0e7ff; color: var(--navy); }
+
+    /* Queue Items */
+    .log-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--navy);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 10px;
+      box-shadow: var(--shadow);
+    }
+
+    .log-card.status-pending { border-left-color: var(--amber); }
+    .log-card.status-synced { border-left-color: var(--green); }
+    .log-card.status-error { border-left-color: var(--red); }
+
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .log-title {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--navy);
+    }
+
+    .log-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .log-notes {
+      font-size: 13.5px;
+      margin: 6px 0;
+      white-space: pre-wrap;
+    }
+
+    .log-thumbs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+    }
+
+    .log-thumbs img {
+      width: 64px;
+      height: 64px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .filter-row {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+    }
+
+    .chip {
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--muted);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .chip.active {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
+    }
+
+    /* Stats strip */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .stat-box {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-size: 20px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+
+    .stat-lbl {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+    }
+
+    /* Bottom Nav */
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      background: #fff;
+      border-top: 1px solid var(--border);
+      box-shadow: 0 -2px 10px rgba(15,23,42,0.08);
+    }
+
+    .bottom-nav-inner {
+      max-width: 720px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+    }
+    #surveyMap {
+      width: 100%;
+      height: 440px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #e2e8f0;
+      z-index: 1;
+    }
+    .layer-toggles {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .layer-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--navy);
+      cursor: pointer;
+    }
+    .layer-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--navy); }
+    .plss-sec-label {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      color: #fde047;
+      font-size: 13px;
+      font-weight: 800;
+      text-align: center;
+      white-space: nowrap;
+      text-shadow: 0 1px 3px #000, 0 0 5px #000, 1px 0 2px #000, -1px 0 2px #000;
+      pointer-events: none;
+    }
+    .plss-twp-label {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      color: #60a5fa;
+      font-size: 12px;
+      font-weight: 800;
+      text-align: center;
+      white-space: nowrap;
+      text-shadow: 0 1px 3px #000, 0 0 5px #000, 1px 0 2px #000, -1px 0 2px #000;
+      pointer-events: none;
+    }
+    .survey-svg-marker {
+      background: transparent !important;
+      border: none !important;
+    }
+    .map-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 8px;
+      padding: 8px 10px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .county-label {
+      background: transparent !important;
+      border: none !important;
+      box-shadow: none !important;
+      color: #fca5a5;
+      font-size: 12px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      text-align: center;
+      white-space: nowrap;
+      text-shadow: 0 1px 3px #000, 0 0 5px #000;
+      pointer-events: none;
+    }
+
+    .nav-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 8px 4px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      position: relative;
+      min-height: 60px;
+    }
+
+    .nav-btn.active {
+      color: var(--navy);
+    }
+
+    .nav-btn.active::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 20%;
+      right: 20%;
+      height: 3px;
+      background: var(--amber);
+      border-radius: 0 0 3px 3px;
+    }
+
+    .nav-badge {
+      position: absolute;
+      top: 6px;
+      right: 22%;
+      background: var(--amber);
+      color: #111827;
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 999px;
+    }
+
+    /* Toast & Modal */
+    .toast {
+      position: fixed;
+      top: 70px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: var(--navy-dark);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 600;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.25);
+      display: none;
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    .toast.show { display: block; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.65);
+      z-index: 70;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.show { display: flex; }
+
+    .modal {
+      background: #fff;
+      border-radius: 14px;
+      max-width: 600px;
+      width: 100%;
+      max-height: 88vh;
+      overflow-y: auto;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.3);
+    }
+
+    pre.sql-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      overflow-x: auto;
+      line-height: 1.45;
+      white-space: pre-wrap;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#112440" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="10" r="3"></circle>
+            <path d="M12 2v3M12 15v7M5 22l7-7 7 7M4 10h3M17 10h3"></path>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>Penco Field Logger</h1>
+          <p id="crewSubtitle">Offline-First Survey &amp; PLSS Capture</p>
+        </div>
+      </div>
+      <button type="button" id="btnAuthPill" class="btn btn-outline btn-sm" style="color:#fff;border-color:rgba(255,255,255,0.35);background:rgba(255,255,255,0.12);margin-right:6px;">Sign In</button>
+      <button type="button" id="statusPill" class="status-pill online" title="Tap to sync or check connection">
+        <span class="dot"></span>
+        <span id="statusText">Online</span>
+      </button>
+    </header>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <main class="main">
+      <!-- VIEW 1: NEW FIELD LOG -->
+      <section id="view-log" class="view active">
+        <div class="card">
+          <div class="card-title">
+            <span>1. Project &amp; Entry Type</span>
+            <span id="logClock" style="font-size:12px;color:var(--muted);font-weight:600;"></span>
+          </div>
+
+          <div class="row-2 field">
+            <div>
+              <label for="projectSelect">Active Survey Project</label>
+              <select id="projectSelect"></select>
+            </div>
+            <div>
+              <label for="logDateInput">Survey / Record Date (YYYY-MM-DD)</label>
+              <input type="text" id="logDateInput" placeholder="YYYY-MM-DD" maxlength="10" inputmode="numeric" />
+            </div>
+          </div>
+
+          <div class="seg-grid" role="tablist" aria-label="Log Type">
+            <button type="button" class="seg-btn active" data-type="setup">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+              Setup / Notes
+            </button>
+            <button type="button" class="seg-btn" data-type="section_corner">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h18M12 3v18"/></svg>
+              Section Corner
+            </button>
+            <button type="button" class="seg-btn" data-type="property_corner">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+              Property Corner
+            </button>
+            <button type="button" class="seg-btn" data-type="site_photo">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              Site Photo
+            </button>
+            <button type="button" class="seg-btn" data-type="control_bm">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 19 21 12 17 5 21 12 2"/></svg>
+              Control / BM
+            </button>
+          </div>
+
+          <!-- GPS Location Bar -->
+          <div class="gps-bar">
+            <div class="gps-coords" id="gpsReadout">
+              <strong>GPS (WGS84):</strong> Not captured yet
+            </div>
+            <button type="button" id="btnGrabGps" class="btn btn-outline btn-sm">
+              Grab GPS
+            </button>
+          </div>
+          <div class="row-2" style="margin-bottom: 12px;">
+            <div>
+              <label for="latInput">Latitude (EPSG:4326)</label>
+              <input type="number" step="0.000001" id="latInput" placeholder="38.879180" />
+            </div>
+            <div>
+              <label for="lngInput">Longitude (EPSG:4326)</label>
+              <input type="number" step="0.000001" id="lngInput" placeholder="-99.326770" />
+            </div>
+          </div>
+          <div class="row-2" style="margin-bottom: 12px;">
+            <div>
+              <label for="nad83LatInput">NAD83(2011) Lat (EPSG:6318, Survey)</label>
+              <input type="number" step="0.00000001" id="nad83LatInput" placeholder="Optional OPUS / RTK Lat" />
+            </div>
+            <div>
+              <label for="nad83LngInput">NAD83(2011) Lng (EPSG:6318, Survey)</label>
+              <input type="number" step="0.00000001" id="nad83LngInput" placeholder="Optional OPUS / RTK Lng" />
+            </div>
+          </div>
+          <div class="row-2" style="margin-bottom: 12px;">
+            <div>
+              <label for="coordStatus">Coordinate Status</label>
+              <select id="coordStatus">
+                <option value="Raw">Raw Coordinates (Field / RTK)</option>
+                <option value="Adjusted">Adjusted Coordinates (LS / Network)</option>
+                <option value="OPUS / Static">OPUS / Static Solution</option>
+              </select>
+            </div>
+            <div>
+              <label for="gpsRawLogFile">GPS Raw Log File</label>
+              <input type="text" id="gpsRawLogFile" placeholder="e.g. SO26045_1214.rw5 / .26o" />
+            </div>
+          </div>
+          <div class="field" style="margin-bottom: 0;">
+            <label for="baseSetupRef">Base / Setup Observed From</label>
+            <input type="text" id="baseSetupRef" list="baseSetupOptions" placeholder="e.g. BASE-100, OPUS-BM2, or Occ 101 / BS 102" />
+            <datalist id="baseSetupOptions"></datalist>
+          </div>
+        </div>
+
+        <!-- Dynamic Type-Specific Card: Setup / Notes -->
+        <div id="panel-setup" class="card">
+          <div class="card-title">2. Instrument Setup &amp; Fieldnotes</div>
+          <div class="row-2 field">
+            <div>
+              <label for="setupMethod">Survey Method</label>
+              <select id="setupMethod">
+                <option value="Carlson BRx7 Base/Rover" selected>Carlson BRx7 Base/Rover</option>
+                <option value="Carlson BRx7 RTK">Carlson BRx7 RTK</option>
+                <option value="Robotic Total Station">Robotic Total Station</option>
+                <option value="Autel EVO II RTK">Autel EVO II RTK Drone</option>
+                <option value="Digital / Auto Level">Digital / Auto Level</option>
+              </select>
+            </div>
+            <div>
+              <label for="crsSelect">Coordinate System</label>
+              <select id="crsSelect">
+                <optgroup label="State Plane &amp; Geodetic">
+                  <option value="EPSG:3419">NAD83 KS North (EPSG:3419)</option>
+                  <option value="EPSG:3420">NAD83 KS South (EPSG:3420)</option>
+                  <option value="EPSG:6318">NAD83(2011) (EPSG:6318)</option>
+                  <option value="LOCAL">Assumed / Local Site</option>
+                </optgroup>
+                <optgroup label="Kansas Regional Coordinate System (KRCS)">
+                  <option value="KRCS-01">KRCS Zone 01 — Goodland</option>
+                  <option value="KRCS-02">KRCS Zone 02 — Colby</option>
+                  <option value="KRCS-03">KRCS Zone 03 — Oberlin</option>
+                  <option value="KRCS-04">KRCS Zone 04 — Hays</option>
+                  <option value="KRCS-05">KRCS Zone 05 — Great Bend</option>
+                  <option value="KRCS-06">KRCS Zone 06 — Beloit</option>
+                  <option value="KRCS-07">KRCS Zone 07 — Salina</option>
+                  <option value="KRCS-08">KRCS Zone 08 — Manhattan</option>
+                  <option value="KRCS-09">KRCS Zone 09 — Emporia</option>
+                  <option value="KRCS-10">KRCS Zone 10 — Atchison</option>
+                  <option value="KRCS-11">KRCS Zone 11 — Kansas City</option>
+                  <option value="KRCS-12">KRCS Zone 12 — Ulysses</option>
+                  <option value="KRCS-13">KRCS Zone 13 — Garden City</option>
+                  <option value="KRCS-14">KRCS Zone 14 — Dodge City</option>
+                  <option value="KRCS-15">KRCS Zone 15 — Larned</option>
+                  <option value="KRCS-16">KRCS Zone 16 — Pratt</option>
+                  <option value="KRCS-17">KRCS Zone 17 — Wichita</option>
+                  <option value="KRCS-18">KRCS Zone 18 — Arkansas City</option>
+                  <option value="KRCS-19">KRCS Zone 19 — Coffeyville</option>
+                  <option value="KRCS-20">KRCS Zone 20 — Pittsburg</option>
+                </optgroup>
+              </select>
+            </div>
+          </div>
+          <div class="row-3 field">
+            <div>
+              <label for="occPt">Occ. Pt / Base</label>
+              <input type="text" id="occPt" placeholder="e.g. CP-101" />
+            </div>
+            <div>
+              <label for="bsPt">Backsight / Check</label>
+              <input type="text" id="bsPt" placeholder="e.g. CP-102" />
+            </div>
+            <div>
+              <label for="hiFt">HI / Ant. Ht (ft)</label>
+              <input type="number" step="0.01" id="hiFt" placeholder="6.56" />
+            </div>
+          </div>
+          <div class="row-2 field">
+            <div>
+              <label for="rodHt">Rod / Prism Ht (ft)</label>
+              <input type="number" step="0.01" id="rodHt" placeholder="6.56" />
+            </div>
+            <div>
+              <label for="collectorFile">SurvPC Job / Raw File</label>
+              <input type="text" id="collectorFile" placeholder="e.g. SO26045_1214.crd" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Type-Specific Card: Section Corner -->
+        <div id="panel-section_corner" class="card hidden">
+          <div class="card-title">2. PLSS Section Corner Monument</div>
+          <div class="row-3 field">
+            <div>
+              <label for="plssSec">Section</label>
+              <input type="number" min="1" max="36" id="plssSec" placeholder="12" />
+            </div>
+            <div>
+              <label for="plssTwp">Township</label>
+              <input type="text" id="plssTwp" placeholder="T14S" />
+            </div>
+            <div>
+              <label for="plssRng">Range</label>
+              <input type="text" id="plssRng" placeholder="R18W" />
+            </div>
+          </div>
+          <div class="row-2 field">
+            <div>
+              <label for="cornerPos">Corner Designation</label>
+              <select id="cornerPos">
+                <optgroup label="Section &amp; Quarter Corners">
+                  <option value="NW Corner">NW Corner</option>
+                  <option value="N 1/4 Corner">N 1/4 Corner</option>
+                  <option value="NE Corner">NE Corner</option>
+                  <option value="W 1/4 Corner">W 1/4 Corner</option>
+                  <option value="Center 1/4">Center 1/4</option>
+                  <option value="E 1/4 Corner">E 1/4 Corner</option>
+                  <option value="SW Corner">SW Corner</option>
+                  <option value="S 1/4 Corner">S 1/4 Corner</option>
+                  <option value="SE Corner">SE Corner</option>
+                </optgroup>
+                <optgroup label="Perimeter 1/16 Corners">
+                  <option value="W 1/16 Corner (N Line)">W 1/16 Corner (N Line)</option>
+                  <option value="E 1/16 Corner (N Line)">E 1/16 Corner (N Line)</option>
+                  <option value="N 1/16 Corner (W Line)">N 1/16 Corner (W Line)</option>
+                  <option value="S 1/16 Corner (W Line)">S 1/16 Corner (W Line)</option>
+                  <option value="N 1/16 Corner (E Line)">N 1/16 Corner (E Line)</option>
+                  <option value="S 1/16 Corner (E Line)">S 1/16 Corner (E Line)</option>
+                  <option value="W 1/16 Corner (S Line)">W 1/16 Corner (S Line)</option>
+                  <option value="E 1/16 Corner (S Line)">E 1/16 Corner (S Line)</option>
+                </optgroup>
+                <optgroup label="Interior 1/16 Corners">
+                  <option value="NW 1/16 Corner">NW 1/16 Corner</option>
+                  <option value="NE 1/16 Corner">NE 1/16 Corner</option>
+                  <option value="SW 1/16 Corner">SW 1/16 Corner</option>
+                  <option value="SE 1/16 Corner">SE 1/16 Corner</option>
+                  <option value="C-N 1/16 Corner">C-N 1/16 Corner</option>
+                  <option value="C-S 1/16 Corner">C-S 1/16 Corner</option>
+                  <option value="C-W 1/16 Corner">C-W 1/16 Corner</option>
+                  <option value="C-E 1/16 Corner">C-E 1/16 Corner</option>
+                </optgroup>
+                <optgroup label="Other">
+                  <option value="Closing / Witness">Closing / Witness</option>
+                </optgroup>
+              </select>
+            </div>
+            <div>
+              <label for="monAction">Status</label>
+              <select id="monAction">
+                <option value="Found Existing">Found Existing</option>
+                <option value="Set New Monument">Set New Monument</option>
+                <option value="Searched - Not Found">Searched — Not Found</option>
+                <option value="Reset / Rehabilitated">Reset / Rehabilitated</option>
+                <option value="Historical / Record Calculated">Historical / Record Calculated</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-2 field">
+            <div>
+              <label for="monType">Monument Material &amp; Cap</label>
+              <input type="text" id="monType" placeholder='e.g. 5/8" rebar w/ Penco alum cap' />
+            </div>
+            <div>
+              <label for="monCondition">Condition / Depth</label>
+              <input type="text" id="monCondition" placeholder="e.g. Good, 0.4' below gravel" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="monTies">Reference Ties / Accessories</label>
+            <input type="text" id="monTies" placeholder="e.g. Power pole N42°E 48.2', fence cor S15°W 33.1'" />
+          </div>
+        </div>
+
+        <!-- Dynamic Type-Specific Card: Property Corner -->
+        <div id="panel-property_corner" class="card hidden">
+          <div class="card-title">2. Property Corner Monument</div>
+          <div class="row-2 field">
+            <div>
+              <label for="propCornerDesc">Corner / Lot / Tract</label>
+              <input type="text" id="propCornerDesc" placeholder="e.g. NE Cor Lot 4, Blk 2" />
+            </div>
+            <div>
+              <label for="propAction">Status</label>
+              <select id="propAction">
+                <option value="Found Existing">Found Existing</option>
+                <option value="Set New Monument">Set New Monument</option>
+                <option value="Searched - Not Found">Searched — Not Found</option>
+                <option value="Disturbed / Bent">Disturbed / Bent</option>
+                <option value="Historical / Record Calculated">Historical / Record Calculated</option>
+              </select>
+            </div>
+          </div>
+          <div class="row-2 field">
+            <div>
+              <label for="propMonType">Monument Material &amp; Cap</label>
+              <input type="text" id="propMonType" placeholder='e.g. 1/2" rebar w/ Penco cap' />
+            </div>
+            <div>
+              <label for="propCondition">Condition / Depth / Offset</label>
+              <input type="text" id="propCondition" placeholder="e.g. Flush, 0.2' N of fence cor" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="propTies">Reference Ties / Occupation</label>
+            <input type="text" id="propTies" placeholder="e.g. Fence cor 0.3' S, power pole N30°W 24.5'" />
+          </div>
+        </div>
+
+        <!-- Dynamic Type-Specific Card: Site Photo -->
+        <div id="panel-site_photo" class="card hidden">
+          <div class="card-title">2. Site Photo Details</div>
+          <div class="row-2 field">
+            <div>
+              <label for="siteSubject">Subject / Feature</label>
+              <select id="siteSubject">
+                <option value="Site Overview">Site Overview</option>
+                <option value="Bridge / Culvert Structure">Bridge / Culvert Structure</option>
+                <option value="Roadway / Pavement">Roadway / Pavement</option>
+                <option value="Utility / Manhole / Invert">Utility / Manhole / Invert</option>
+                <option value="Boundary / Fence Line">Boundary / Fence Line</option>
+                <option value="Right-of-Way / Encroachment">Right-of-Way / Encroachment</option>
+              </select>
+            </div>
+            <div>
+              <label for="siteStation">Station / Offset (Optional)</label>
+              <input type="text" id="siteStation" placeholder="e.g. Sta 14+50, 32' RT" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Dynamic Type-Specific Card: Control / BM -->
+        <div id="panel-control_bm" class="card hidden">
+          <div class="card-title">2. Control Point / Benchmark</div>
+          <div class="row-3 field">
+            <div>
+              <label for="ctrlId">Point / BM ID</label>
+              <input type="text" id="ctrlId" placeholder="BM-201" />
+            </div>
+            <div>
+              <label for="ctrlNorthing">Northing (ft)</label>
+              <input type="number" step="0.001" id="ctrlNorthing" placeholder="384210.452" />
+            </div>
+            <div>
+              <label for="ctrlEasting">Easting (ft)</label>
+              <input type="number" step="0.001" id="ctrlEasting" placeholder="1412890.118" />
+            </div>
+          </div>
+          <div class="row-2 field">
+            <div>
+              <label for="ctrlElev">Elevation (NAVD88 ft)</label>
+              <input type="number" step="0.001" id="ctrlElev" placeholder="2014.682" />
+            </div>
+            <div>
+              <label for="ctrlDesc">Monument Description</label>
+              <input type="text" id="ctrlDesc" placeholder="Chiseled X on NE wingwall" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Shared Fieldnotes & Photos Card -->
+        <div class="card">
+          <div class="card-title">3. Fieldnotes &amp; Photos</div>
+
+          <div class="field">
+            <label for="fieldNotes">Detailed Fieldnotes</label>
+            <textarea id="fieldNotes" placeholder="Enter setup checks, residuals, property owner contacts, utility depths, or monument observations..."></textarea>
+          </div>
+
+          <div class="row-3 field">
+            <div>
+              <label for="photoPointNum">Point #</label>
+              <input type="text" id="photoPointNum" placeholder="e.g. 104" />
+            </div>
+            <div>
+              <label for="photoTag">Photo Tag</label>
+              <select id="photoTag">
+                <option value="Monument Close-up">Monument Close-up</option>
+                <option value="Property Corner / Pin">Property Corner / Pin</option>
+                <option value="Corner Looking N/S/E/W">Corner Context View</option>
+                <option value="Instrument Setup">Instrument Setup</option>
+                <option value="Site Condition">Site Condition</option>
+                <option value="Field Book / Sketch">Field Book / Sketch</option>
+              </select>
+            </div>
+            <div>
+              <label for="photoDir">Facing Dir.</label>
+              <select id="photoDir">
+                <option value="N">North (N)</option>
+                <option value="NE">Northeast (NE)</option>
+                <option value="E">East (E)</option>
+                <option value="SE">Southeast (SE)</option>
+                <option value="S">South (S)</option>
+                <option value="SW">Southwest (SW)</option>
+                <option value="W">West (W)</option>
+                <option value="NW">Northwest (NW)</option>
+                <option value="DOWN">Looking Down</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="photo-drop" for="photoInput">
+              <input type="file" id="photoInput" accept="image/*" capture="environment" multiple style="display:none;" />
+              <div style="font-weight:700;color:var(--navy);margin-bottom:2px;">Tap to Take Photo or Attach from Gallery</div>
+              <div style="font-size:12px;color:var(--muted);">Stored at full original resolution in IndexedDB until sync</div>
+            </label>
+            <div id="draftPhotoGrid" class="photo-grid"></div>
+          </div>
+
+          <div id="editModeBanner" class="hidden" style="margin-top:12px;padding:10px 12px;background:#eff6ff;border:1.5px solid var(--navy);border-radius:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <span id="editModeText" style="font-size:13px;font-weight:700;color:var(--navy);">Editing existing entry</span>
+              <button type="button" id="btnCancelEdit" class="btn btn-outline btn-sm">Cancel Edit</button>
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;margin-top:8px;text-transform:none;font-size:12.5px;color:var(--navy);cursor:pointer;">
+              <input type="checkbox" id="chkSnapPhotosToLogCoords" style="width:16px;height:16px;margin:0;" />
+              Snap attached photo pins to the Lat/Lng above (for adjusted monument coords)
+            </label>
+          </div>
+          <button type="button" id="btnSaveLog" class="btn btn-amber btn-block" style="margin-top:12px;">
+            Save Field Log Locally
+          </button>
+        </div>
+      </section>
+
+      <!-- VIEW 2: SYNC QUEUE & LOGS -->
+      <section id="view-queue" class="view">
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="stat-num" id="statPending">0</div>
+            <div class="stat-lbl">Pending Sync</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="statSynced">0</div>
+            <div class="stat-lbl">Synced</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="statPhotos">0</div>
+            <div class="stat-lbl">Photos Stored</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Supabase Sync Queue</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="btnFetchLogs" class="btn btn-outline btn-sm">Fetch Project Logs</button>
+              <button type="button" id="btnSyncNow" class="btn btn-green btn-sm">Sync Now</button>
+            </div>
+          </div>
+          <div id="syncProgressWrap" class="hidden" style="margin-bottom:10px;">
+            <div style="font-size:12px;font-weight:700;color:var(--navy);margin-bottom:4px;" id="syncProgressText">Syncing...</div>
+            <div style="height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+              <div id="syncProgressBar" style="height:100%;width:0%;background:var(--green);transition:width 0.2s;"></div>
+            </div>
+          </div>
+          <div class="filter-row" id="queueFilters">
+            <button type="button" class="chip active" data-filter="all">All</button>
+            <button type="button" class="chip" data-filter="pending">Pending</button>
+            <button type="button" class="chip" data-filter="synced">Synced</button>
+            <button type="button" class="chip" data-filter="error">Errors</button>
+            <button type="button" class="chip" data-filter="section_corner">Section Corners</button>
+            <button type="button" class="chip" data-filter="property_corner">Property Corners</button>
+          </div>
+          <div id="queueList"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 2B: MAP -->
+      <section id="view-map" class="view">
+        <div class="card">
+          <div class="card-title">
+            <span>Photo &amp; Survey Map</span>
+            <div style="display:flex;gap:6px;">
+              <button type="button" id="btnCenterMe" class="btn btn-outline btn-sm">My GPS</button>
+              <button type="button" id="btnFitMapPins" class="btn btn-primary btn-sm">Fit Pins</button>
+            </div>
+          </div>
+
+          <div class="row-2 field">
+            <div>
+              <label for="mapStatusFilter">Project Status</label>
+              <select id="mapStatusFilter">
+                <option value="active">Active Projects</option>
+                <option value="closed">Closed Projects</option>
+                <option value="all">All Projects</option>
+              </select>
+            </div>
+            <div>
+              <label for="mapProjectFilter">Filter by Project</label>
+              <select id="mapProjectFilter">
+                <option value="all">All Projects</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="layer-toggles" aria-label="Map Layers">
+            <label class="layer-toggle">
+              <input type="checkbox" id="toggleAerial" checked />
+              Aerial
+            </label>
+            <label class="layer-toggle">
+              <input type="checkbox" id="toggleCounty" checked />
+              Counties
+            </label>
+            <label class="layer-toggle">
+              <input type="checkbox" id="toggleTownship" checked />
+              Townships
+            </label>
+            <label class="layer-toggle">
+              <input type="checkbox" id="togglePlss" checked />
+              Sections (zoom 11+)
+            </label>
+          </div>
+
+          <div id="surveyMap"></div>
+          <div class="map-legend" aria-label="Map Symbol Legend">
+            <span class="legend-item">
+              <svg width="16" height="16" viewBox="0 0 24 24"><polygon points="12,3 22,20 2,20" fill="none" stroke="#ffffff" stroke-width="5"/><polygon points="12,3 22,20 2,20" fill="none" stroke="#ef4444" stroke-width="2.8"/></svg>
+              Section Corner
+            </span>
+            <span class="legend-item">
+              <svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="none" stroke="#ffffff" stroke-width="4.5"/><circle cx="12" cy="12" r="7" fill="none" stroke="#ef4444" stroke-width="2.8"/></svg>
+              Found Prop. Cor.
+            </span>
+            <span class="legend-item">
+              <svg width="16" height="16" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7" fill="#ef4444" stroke="#ffffff" stroke-width="2.5"/></svg>
+              Set Prop. Cor.
+            </span>
+            <span class="legend-item">
+              <svg width="16" height="16" viewBox="0 0 24 24"><path d="M5,5 L19,19 M19,5 L5,19" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/><path d="M5,5 L19,19 M19,5 L5,19" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/></svg>
+              Searched / Not Found
+            </span>
+          </div>
+          <p id="mapPinCount" style="font-size:12px;color:var(--muted);margin:8px 0 0;"></p>
+        </div>
+      </section>
+
+      <!-- VIEW 3: PROJECTS -->
+      <section id="view-projects" class="view">
+        <div class="card">
+          <div class="card-title">Add / Cache Survey Project Offline</div>
+          <div class="row-2 field">
+            <div>
+              <label for="newProjCode">Job Code (Dash-Free)</label>
+              <input type="text" id="newProjCode" placeholder="SO26089" />
+            </div>
+            <div>
+              <label for="newProjCounty">County / Client</label>
+              <input type="text" id="newProjCounty" placeholder="Ellis Co. — Smith" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="newProjDesc">Location / S-T-R Description</label>
+            <input type="text" id="newProjDesc" placeholder="S12-T14S-R18W_EL Boundary &amp; Topo" />
+          </div>
+          <button type="button" id="btnAddProject" class="btn btn-primary btn-block">Add Project to Offline Cache</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Cached Survey Projects</span>
+            <button type="button" id="btnExportJson" class="btn btn-outline btn-sm">Export Backup JSON</button>
+          </div>
+          <div id="projectList"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: SYNC & SUPABASE SETTINGS -->
+      <section id="view-settings" class="view">
+        <div class="card">
+          <div class="card-title">Crew &amp; Field Defaults</div>
+          <div class="row-2 field">
+            <div>
+              <label for="cfgCrewChief">Crew Chief / Surveyor</label>
+              <input type="text" id="cfgCrewChief" placeholder="C. Byer, PS" />
+            </div>
+            <div>
+              <label for="cfgAutoSync">Auto-Sync on Reconnect</label>
+              <select id="cfgAutoSync">
+                <option value="true">Enabled (Recommended)</option>
+                <option value="false">Manual Sync Only</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="cfgSimulateOffline">Connection Mode (Testing)</label>
+            <select id="cfgSimulateOffline">
+              <option value="auto">Automatic (Use Device Cell/Wi-Fi Status)</option>
+              <option value="force_offline">Force Offline Mode (Test Local Queue)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>Supabase Database Connection</span>
+            <button type="button" id="btnOpenSql" class="btn btn-outline btn-sm">View SQL Schema</button>
+          </div>
+          <p style="font-size:12.5px;color:var(--muted);margin-top:0;">
+            Enter your Penco Supabase Project URL and Anon Key. Credentials are stored locally on this device so field crews can queue logs offline and sync when cell service returns.
+          </p>
+          <div class="field">
+            <label for="cfgSupaUrl">Supabase Project URL</label>
+            <input type="url" id="cfgSupaUrl" placeholder="https://your-project-id.supabase.co" />
+          </div>
+          <div class="field">
+            <label for="cfgSupaKey">Supabase Anon / Publishable Key</label>
+            <input type="password" id="cfgSupaKey" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
+          </div>
+          <div class="field">
+            <label for="cfgSupaBucket">Storage Bucket Name</label>
+            <input type="text" id="cfgSupaBucket" value="project-attachments" />
+          </div>
+          <div class="row-2">
+            <button type="button" id="btnSaveSettings" class="btn btn-primary">Save Settings</button>
+            <button type="button" id="btnTestConn" class="btn btn-outline">Test Connection</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Primary Navigation">
+      <div class="bottom-nav-inner">
+        <button type="button" class="nav-btn active" data-view="view-log">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+          Log Field
+        </button>
+        <button type="button" class="nav-btn" data-view="view-queue">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          Queue
+          <span id="navPendingBadge" class="nav-badge hidden">0</span>
+        </button>
+        <button type="button" class="nav-btn" data-view="view-map">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+          Map
+        </button>
+        <button type="button" class="nav-btn" data-view="view-projects">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          Projects
+        </button>
+        <button type="button" class="nav-btn" data-view="view-settings">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          Sync Setup
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <!-- SQL Schema Modal -->
+  <div id="sqlModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sqlModalTitle">
+    <div class="modal">
+      <div class="card-title">
+        <span id="sqlModalTitle">Supabase Tables &amp; Storage Policy</span>
+        <button type="button" id="btnCloseSql" class="btn btn-outline btn-sm">Close</button>
+      </div>
+      <p style="font-size:12.5px;color:var(--muted);">
+        Run this SQL in your Supabase SQL Editor to create <code>field_survey_logs</code> and <code>field_survey_photos</code> linked to your <code>project-attachments</code> Storage bucket.
+      </p>
+      <pre class="sql-box" id="sqlCode">-- 0. Ensure PostGIS is enabled
+create extension if not exists postgis;
+
+-- 0b. Role helper (matches public.profiles from Penco Project Chart)
+create or replace function public.is_admin_or_manager()
+returns boolean
+language sql
+stable
+security definer
+as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid()
+      and lower(coalesce(p.role, '')) in ('admin', 'manager')
+  );
+$$;
+
+-- 1a. Master Survey Corners Table (groups multi-year recoveries for one monument)
+create table if not exists public.survey_corners (
+  id uuid primary key default gen_random_uuid(),
+  corner_key text unique,
+  corner_type text not null check (corner_type in ('section_corner','property_corner')),
+  corner_name text not null,
+  plss_sec int,
+  plss_twp text,
+  plss_rng text,
+  corner_pos text,
+  lat double precision,
+  lng double precision,
+  nad83_lat double precision,
+  nad83_lng double precision,
+  geom geometry(Point, 4326) generated always as (
+    case when lat is not null and lng is not null
+      then st_setsrid(st_makepoint(lng, lat), 4326)
+      else null
+    end
+  ) stored,
+  geom_6318 geometry(Point, 6318) generated always as (
+    case when nad83_lat is not null and nad83_lng is not null
+      then st_setsrid(st_makepoint(nad83_lng, nad83_lat), 6318)
+      else null
+    end
+  ) stored,
+  created_by uuid default auth.uid(),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_survey_corners_geom
+  on public.survey_corners using gist (geom);
+
+alter table public.survey_corners add column if not exists created_by uuid default auth.uid();
+alter table public.survey_corners add column if not exists created_at timestamptz not null default now();
+alter table public.survey_corners add column if not exists updated_at timestamptz not null default now();
+
+create index if not exists idx_survey_corners_geom_6318
+  on public.survey_corners using gist (geom_6318);
+
+-- 1b. Field Survey Logs Table (Staging + Archive with Audit Trail)
+create table if not exists public.field_survey_logs (
+  id uuid primary key,
+  corner_id uuid references public.survey_corners(id) on delete set null,
+  project_code text not null,
+  log_type text not null check (log_type in ('setup','section_corner','property_corner','site_photo','control_bm')),
+  occurred_at timestamptz not null default now(),
+  created_at timestamptz not null default now(),
+  created_by uuid default auth.uid(),
+  created_by_email text,
+  crew_chief text,
+  instrument text,
+  crs text default 'EPSG:3419',
+  lat double precision,
+  lng double precision,
+  nad83_lat double precision,
+  nad83_lng double precision,
+  accuracy_m double precision,
+  geom geometry(Point, 4326) generated always as (
+    case when lat is not null and lng is not null
+      then st_setsrid(st_makepoint(lng, lat), 4326)
+      else null
+    end
+  ) stored,
+  geom_6318 geometry(Point, 6318) generated always as (
+    case when nad83_lat is not null and nad83_lng is not null
+      then st_setsrid(st_makepoint(nad83_lng, nad83_lat), 6318)
+      else null
+    end
+  ) stored,
+  notes text,
+  review_status text not null default 'pending_review' check (review_status in ('pending_review','approved','rejected')),
+  reviewed_at timestamptz,
+  reviewed_by uuid,
+  reviewed_by_email text,
+  details jsonb default '{}'::jsonb,
+  photo_urls jsonb default '[]'::jsonb
+);
+
+create index if not exists idx_field_survey_logs_geom
+  on public.field_survey_logs using gist (geom);
+
+create index if not exists idx_field_survey_logs_geom_6318
+  on public.field_survey_logs using gist (geom_6318);
+
+alter table public.field_survey_logs add column if not exists created_at timestamptz not null default now();
+alter table public.field_survey_logs add column if not exists created_by uuid default auth.uid();
+alter table public.field_survey_logs add column if not exists created_by_email text;
+alter table public.field_survey_logs add column if not exists reviewed_at timestamptz;
+alter table public.field_survey_logs add column if not exists reviewed_by uuid;
+alter table public.field_survey_logs add column if not exists reviewed_by_email text;
+
+create index if not exists idx_field_survey_logs_corner_id
+  on public.field_survey_logs (corner_id);
+
+-- 1c. Audit & Pending-Review Lock Trigger (Staff can edit pending_review; locked after review)
+create or replace function public.fn_field_survey_logs_audit()
+returns trigger
+language plpgsql
+security definer
+as $$
+declare
+  v_actor text;
+begin
+  select coalesce(p.full_name, p.email, auth.jwt()->>'email')
+    into v_actor
+    from public.profiles p
+   where p.id = auth.uid();
+  if v_actor is null then
+    v_actor := auth.jwt()->>'email';
+  end if;
+
+  if tg_op = 'INSERT' then
+    new.created_by := coalesce(auth.uid(), new.created_by);
+    new.created_by_email := coalesce(v_actor, new.created_by_email);
+    new.created_at := coalesce(new.created_at, now());
+    if not public.is_admin_or_manager() then
+      new.review_status := 'pending_review';
+      new.reviewed_at := null;
+      new.reviewed_by := null;
+      new.reviewed_by_email := null;
+    elsif new.review_status in ('approved', 'rejected') then
+      new.reviewed_by := coalesce(auth.uid(), new.reviewed_by);
+      new.reviewed_by_email := coalesce(v_actor, new.reviewed_by_email);
+      new.reviewed_at := coalesce(new.reviewed_at, now());
+    end if;
+    return new;
+  end if;
+
+  if tg_op = 'UPDATE' then
+    if not public.is_admin_or_manager() then
+      if old.review_status <> 'pending_review' then
+        raise exception 'Entry is locked after review. Only admins/managers can edit reviewed monuments.';
+      end if;
+      if new.review_status is distinct from 'pending_review'
+         or new.reviewed_at is distinct from old.reviewed_at
+         or new.reviewed_by is distinct from old.reviewed_by
+         or new.reviewed_by_email is distinct from old.reviewed_by_email then
+        raise exception 'Only admins/managers can approve or reject monuments.';
+      end if;
+      new.created_by := old.created_by;
+      new.created_by_email := old.created_by_email;
+      new.created_at := old.created_at;
+      return new;
+    end if;
+
+    if new.review_status is distinct from old.review_status
+       and new.review_status in ('approved', 'rejected') then
+      new.reviewed_by := auth.uid();
+      new.reviewed_by_email := v_actor;
+      new.reviewed_at := now();
+    end if;
+    return new;
+  end if;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_field_survey_logs_audit on public.field_survey_logs;
+create trigger trg_field_survey_logs_audit
+  before insert or update on public.field_survey_logs
+  for each row execute function public.fn_field_survey_logs_audit();
+
+-- 2. Map-ready view of every individual photo / PDF attachment
+drop view if exists public.v_field_survey_photos;
+create view public.v_field_survey_photos with (security_invoker = true) as
+select
+  l.id as log_id,
+  l.corner_id,
+  l.project_code,
+  l.log_type,
+  l.occurred_at,
+  l.created_at,
+  l.created_by,
+  l.created_by_email,
+  l.crew_chief,
+  l.review_status,
+  l.reviewed_at,
+  l.reviewed_by,
+  l.reviewed_by_email,
+  l.nad83_lat,
+  l.nad83_lng,
+  l.geom_6318,
+  p->>'path' as storage_path,
+  p->>'point_number' as point_number,
+  p->>'tag' as photo_tag,
+  p->>'dir' as facing_dir,
+  (p->>'takenAt')::timestamptz as taken_at,
+  coalesce((p->>'lat')::double precision, l.lat) as lat,
+  coalesce((p->>'lng')::double precision, l.lng) as lng,
+  coalesce((p->>'accuracy_m')::double precision, l.accuracy_m) as accuracy_m,
+  case
+    when coalesce((p->>'lat')::double precision, l.lat) is not null
+     and coalesce((p->>'lng')::double precision, l.lng) is not null
+    then st_setsrid(st_makepoint(
+      coalesce((p->>'lng')::double precision, l.lng),
+      coalesce((p->>'lat')::double precision, l.lat)
+    ), 4326)
+    else null
+  end as geom
+from public.field_survey_logs l,
+lateral jsonb_array_elements(l.photo_urls) as p;
+
+-- 3. Role-Based RLS Policies (Admin & Manager vs Staff)
+alter table public.survey_corners enable row level security;
+drop policy if exists "Allow survey_corners insert/select" on public.survey_corners;
+drop policy if exists "Allow survey_corners authenticated select" on public.survey_corners;
+drop policy if exists "Allow survey_corners authenticated insert" on public.survey_corners;
+drop policy if exists "Allow survey_corners admin_manager update" on public.survey_corners;
+drop policy if exists "Allow survey_corners admin_manager delete" on public.survey_corners;
+
+create policy "Allow survey_corners authenticated select"
+  on public.survey_corners for select to authenticated using (true);
+create policy "Allow survey_corners authenticated insert"
+  on public.survey_corners for insert to authenticated with check (true);
+create policy "Allow survey_corners admin_manager update"
+  on public.survey_corners for update to authenticated
+  using (public.is_admin_or_manager()) with check (public.is_admin_or_manager());
+create policy "Allow survey_corners admin_manager delete"
+  on public.survey_corners for delete to authenticated
+  using (public.is_admin_or_manager());
+
+alter table public.field_survey_logs enable row level security;
+drop policy if exists "Allow field log insert/select" on public.field_survey_logs;
+drop policy if exists "Allow field_logs authenticated select" on public.field_survey_logs;
+drop policy if exists "Allow field_logs authenticated insert" on public.field_survey_logs;
+drop policy if exists "Allow field_logs role update" on public.field_survey_logs;
+drop policy if exists "Allow field_logs admin_manager delete" on public.field_survey_logs;
+
+create policy "Allow field_logs authenticated select"
+  on public.field_survey_logs for select to authenticated using (true);
+create policy "Allow field_logs authenticated insert"
+  on public.field_survey_logs for insert to authenticated
+  with check (review_status = 'pending_review' or public.is_admin_or_manager());
+create policy "Allow field_logs role update"
+  on public.field_survey_logs for update to authenticated
+  using (
+    public.is_admin_or_manager()
+    or review_status = 'pending_review'
+  )
+  with check (
+    public.is_admin_or_manager()
+    or review_status = 'pending_review'
+  );
+create policy "Allow field_logs admin_manager delete"
+  on public.field_survey_logs for delete to authenticated
+  using (public.is_admin_or_manager());
+
+-- 4. Storage bucket 'project-attachments' & field_logs/ policies
+insert into storage.buckets (id, name, public)
+values ('project-attachments', 'project-attachments', false)
+on conflict (id) do nothing;
+
+drop policy if exists "Allow field_logs storage select" on storage.objects;
+create policy "Allow field_logs storage select"
+  on storage.objects for select to authenticated
+  using (bucket_id = 'project-attachments' and name like 'field_logs/%');
+
+drop policy if exists "Allow field_logs storage insert" on storage.objects;
+create policy "Allow field_logs storage insert"
+  on storage.objects for insert to authenticated
+  with check (bucket_id = 'project-attachments' and name like 'field_logs/%');
+
+drop policy if exists "Allow field_logs storage update" on storage.objects;
+create policy "Allow field_logs storage update"
+  on storage.objects for update to authenticated
+  using (bucket_id = 'project-attachments' and name like 'field_logs/%' and public.is_admin_or_manager());
+
+drop policy if exists "Allow field_logs storage delete" on storage.objects;
+create policy "Allow field_logs storage delete"
+  on storage.objects for delete to authenticated
+  using (bucket_id = 'project-attachments' and name like 'field_logs/%' and public.is_admin_or_manager());
+
+-- 5. Explicit Table & View Grants for authenticated users (prevents HTTP 403)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.survey_corners to authenticated;
+grant select, insert, update, delete on public.field_survey_logs to authenticated;
+grant select on public.v_field_survey_photos to authenticated;
+grant execute on function public.is_admin_or_manager() to authenticated;</pre>
+      <div class="row-2" style="margin-top:12px;">
+        <button type="button" id="btnCopySql" class="btn btn-primary">Copy SQL</button>
+        <button type="button" id="btnCloseSqlBottom" class="btn btn-outline">Done</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- Penco Supabase Sign-In Modal (shares session with Project Chart) -->
+  <div id="authModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal" style="max-width:400px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+        <h2 style="margin:0;font-size:16px;color:var(--navy);">Penco Supabase Sign In</h2>
+        <button type="button" id="btnCloseAuthTop" class="btn btn-outline btn-sm">Close</button>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin-top:0;">
+        Sign in with your Penco Project System email &amp; password (shares session with your Project Chart).
+      </p>
+      <div style="margin-bottom:10px;">
+        <label for="authEmail">Email</label>
+        <input type="email" id="authEmail" placeholder="name@pencoengineering.com" autocomplete="email" />
+      </div>
+      <div style="margin-bottom:12px;">
+        <label for="authPassword">Password</label>
+        <input type="password" id="authPassword" placeholder="Password" autocomplete="current-password" />
+      </div>
+      <div id="authErrMsg" style="font-size:12px;color:#b91c1c;font-weight:600;margin-bottom:8px;display:none;"></div>
+      <div class="row-2">
+        <button type="button" id="btnDoSignIn" class="btn btn-primary">Sign In</button>
+        <button type="button" id="btnDoSignOut" class="btn btn-outline" style="display:none;">Sign Out</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Photo Lightbox Modal -->
+  <div id="photoModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal" style="text-align:center;">
+      <img id="modalImg" src="" alt="Field photo preview" style="max-width:100%;max-height:68vh;border-radius:8px;" />
+      <p id="modalCaption" style="font-size:13px;color:var(--muted);margin:10px 0;"></p>
+      <button type="button" id="btnClosePhotoModal" class="btn btn-primary btn-sm">Close</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const DB_NAME = "PencoFieldSurveyDB";
+      const DB_VERSION = 1;
+      let db = null;
+      let currentLogType = "setup";
+      let currentFilter = "all";
+      let draftPhotos = []; // { id, name, dataUrl, tag, dir, takenAt }
+      let isSyncing = false;
+      let editingLogId = null;
+      let editingOccurredAt = null;
+
+      let sbClient = null;
+      let currentSession = null;
+
+      function initSupabaseAuthClient() {
+        if (!appSettings.supaUrl || !appSettings.supaKey || typeof window.supabase === "undefined") {
+          sbClient = null;
+          return null;
+        }
+        sbClient = window.supabase.createClient(appSettings.supaUrl, appSettings.supaKey);
+        return sbClient;
+      }
+
+      function updateAuthUi() {
+        const pill = document.getElementById("btnAuthPill");
+        const outBtn = document.getElementById("btnDoSignOut");
+        if (!pill) return;
+        if (currentSession && currentSession.user) {
+          pill.textContent = (currentSession.user.email || "Signed In").split("@")[0];
+          if (outBtn) outBtn.style.display = "inline-block";
+        } else {
+          pill.textContent = "Sign In";
+          if (outBtn) outBtn.style.display = "none";
+        }
+      }
+
+      function authHeaders(extra) {
+        const key = appSettings.supaKey || "";
+        const h = Object.assign({ "apikey": key }, extra || {});
+        if (currentSession && currentSession.access_token) {
+          h["Authorization"] = `Bearer ${currentSession.access_token}`;
+        } else if (key && key.startsWith("eyJ")) {
+          h["Authorization"] = `Bearer ${key}`;
+        }
+        return h;
+      }
+
+      function getEffectiveCrewChief() {
+        const custom = (appSettings.crewChief || "").trim();
+        if (custom && custom !== "Field Crew 1" && custom !== "Field Crew") return custom;
+        if (currentSession && currentSession.user && currentSession.user.email) {
+          return currentSession.user.email;
+        }
+        return custom || "Field Crew 1";
+      }
+
+      async function refreshLoggerSession() {
+        initSupabaseAuthClient();
+        if (sbClient) {
+          try {
+            const { data } = await sbClient.auth.getSession();
+            currentSession = (data && data.session) ? data.session : null;
+          } catch (_) { currentSession = null; }
+        }
+        updateAuthUi();
+        const cfgInp = document.getElementById("cfgCrewChief");
+        if (cfgInp && currentSession && currentSession.user && currentSession.user.email) {
+          const cur = cfgInp.value.trim();
+          if (!cur || cur === "Field Crew 1" || cur === "Field Crew") {
+            cfgInp.value = currentSession.user.email;
+          }
+        }
+        if (typeof updateStatusHeader === "function") updateStatusHeader();
+      }
+
+      const DEFAULT_PROJECTS = [
+        { code: "SO26045", county: "Ellis Co. — KDOT / County", desc: "S12-T14S-R18W_EL Bridge Topo & Control", status: "active" },
+        { code: "SO26051", county: "Gove Co. — Private", desc: "S04-T13S-R28W_GO Boundary & Section Corners", status: "active" },
+        { code: "KD26018", county: "Russell Co. — KDOT", desc: "US-281 Mill & Overlay Surfacing Survey", status: "active" },
+        { code: "KI26009", county: "Hays — City", desc: "Vine St. Water/Sewer Utility As-Builts", status: "closed" }
+      ];
+
+      const DEFAULT_SETTINGS = {
+        id: "main",
+        crewChief: "",
+        autoSync: "true",
+        simulateOffline: "auto",
+        supaUrl: "https://srfezievohajpqezoyfw.supabase.co",
+        supaKey: "sb_publishable_HLYq0tqiOQ6xTAvOAC2b5Q_4vZQfaIx",
+        supaBucket: "project-attachments"
+      };
+
+      let appSettings = Object.assign({}, DEFAULT_SETTINGS);
+
+      /* ---------------- IndexedDB Layer ---------------- */
+      function openDB() {
+        return new Promise((resolve, reject) => {
+          const req = indexedDB.open(DB_NAME, DB_VERSION);
+          req.onupgradeneeded = (e) => {
+            const database = e.target.result;
+            if (!database.objectStoreNames.contains("projects")) {
+              database.createObjectStore("projects", { keyPath: "code" });
+            }
+            if (!database.objectStoreNames.contains("logs")) {
+              const logStore = database.createObjectStore("logs", { keyPath: "id" });
+              logStore.createIndex("syncStatus", "syncStatus", { unique: false });
+              logStore.createIndex("projectCode", "projectCode", { unique: false });
+            }
+            if (!database.objectStoreNames.contains("settings")) {
+              database.createObjectStore("settings", { keyPath: "id" });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function idbGetAll(storeName) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, "readonly");
+          const req = tx.objectStore(storeName).getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function idbGet(storeName, key) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, "readonly");
+          const req = tx.objectStore(storeName).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function idbPut(storeName, value) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, "readwrite");
+          const req = tx.objectStore(storeName).put(value);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      function idbDelete(storeName, key) {
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(storeName, "readwrite");
+          const req = tx.objectStore(storeName).delete(key);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+      }
+
+      /* ---------------- Utilities ---------------- */
+      function uuid() {
+        if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+        return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+          const r = (Math.random() * 16) | 0;
+          const v = c === "x" ? r : (r & 0x3) | 0x8;
+          return v.toString(16);
+        });
+      }
+
+      function showToast(msg, durationMs) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(() => el.classList.remove("show"), durationMs || 3000);
+      }
+
+      function isEffectivelyOnline() {
+        if (appSettings.simulateOffline === "force_offline") return false;
+        return navigator.onLine !== false;
+      }
+
+      function datumTransform(latDeg, lonDeg, toNad83) {
+        const a = 6378137.0;
+        const f = 1.0 / 298.257222101;
+        const e2 = 2 * f - f * f;
+        const lat = (latDeg * Math.PI) / 180.0;
+        const lon = (lonDeg * Math.PI) / 180.0;
+        const N = a / Math.sqrt(1 - e2 * Math.sin(lat) * Math.sin(lat));
+        const X = N * Math.cos(lat) * Math.cos(lon);
+        const Y = N * Math.cos(lat) * Math.sin(lon);
+        const Z = N * (1 - e2) * Math.sin(lat);
+
+        const now = new Date();
+        const epoch = now.getFullYear() + now.getMonth() / 12.0;
+        const dt = epoch - 2010.0;
+        const masToRad = Math.PI / (180.0 * 3600.0 * 1000.0);
+        let tx = 1.0053 + 0.00079 * dt;
+        let ty = -1.90921 - 0.00060 * dt;
+        let tz = -0.54157 - 0.00144 * dt;
+        let rx = (26.78138 + 0.06667 * dt) * masToRad;
+        let ry = (-0.42027 - 0.75744 * dt) * masToRad;
+        let rz = (10.93206 - 0.05133 * dt) * masToRad;
+        let ds = (0.36891 - 0.07201 * dt) * 1e-9;
+
+        if (!toNad83) {
+          tx = -tx; ty = -ty; tz = -tz;
+          rx = -rx; ry = -ry; rz = -rz;
+          ds = -ds;
+        }
+
+        const X2 = tx + (1 + ds) * X + rz * Y - ry * Z;
+        const Y2 = ty - rz * X + (1 + ds) * Y + rx * Z;
+        const Z2 = tz + ry * X - rx * Y + (1 + ds) * Z;
+
+        const lon2 = Math.atan2(Y2, X2);
+        const p = Math.hypot(X2, Y2);
+        let lat2 = Math.atan2(Z2, p * (1 - e2));
+        for (let i = 0; i < 8; i++) {
+          const Ni = a / Math.sqrt(1 - e2 * Math.sin(lat2) * Math.sin(lat2));
+          lat2 = Math.atan2(Z2 + e2 * Ni * Math.sin(lat2), p);
+        }
+        return {
+          lat: (lat2 * 180.0) / Math.PI,
+          lng: (lon2 * 180.0) / Math.PI
+        };
+      }
+
+      function localTodayYmd() {
+        const d = new Date();
+        const y = String(d.getFullYear()).padStart(4, "0");
+        const m = String(d.getMonth() + 1).padStart(2, "0");
+        const dy = String(d.getDate()).padStart(2, "0");
+        return `${y}-${m}-${dy}`;
+      }
+
+      function formatTime(iso) {
+        if (!iso) return "";
+        const m = String(iso).match(/^(\d{4}-\d{2}-\d{2})/);
+        const ymd = m ? m[1] : "";
+        try {
+          const d = new Date(iso);
+          if (isNaN(d.getTime())) return String(iso);
+          if (String(iso).endsWith("T12:00:00.000Z") && ymd) return ymd;
+          const y = String(d.getFullYear()).padStart(4, "0");
+          const mo = String(d.getMonth() + 1).padStart(2, "0");
+          const dy = String(d.getDate()).padStart(2, "0");
+          const hh = String(d.getHours()).padStart(2, "0");
+          const mm = String(d.getMinutes()).padStart(2, "0");
+          return `${y}-${mo}-${dy} ${hh}:${mm}`;
+        } catch (_) { return ymd || String(iso); }
+      }
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      /* ---------------- Original-Resolution Image Reader ---------------- */
+      function readOriginalImageFile(file) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function dataUrlToBlob(dataUrl) {
+        const parts = dataUrl.split(",");
+        const mime = parts[0].match(/:(.*?);/)[1];
+        const bin = atob(parts[1]);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        return new Blob([arr], { type: mime });
+      }
+
+      /* ---------------- UI Rendering ---------------- */
+      function switchView(viewId) {
+        document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
+        document.getElementById(viewId).classList.add("active");
+        document.querySelectorAll(".nav-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.view === viewId);
+        });
+        if (viewId === "view-queue") renderQueue();
+        if (viewId === "view-projects") renderProjects();
+        if (viewId === "view-map") renderMapView();
+      }
+
+      function switchLogType(type) {
+        currentLogType = type;
+        document.querySelectorAll(".seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.type === type);
+        });
+        ["setup", "section_corner", "property_corner", "site_photo", "control_bm"].forEach((t) => {
+          document.getElementById("panel-" + t).classList.toggle("hidden", t !== type);
+        });
+        const tagEl = document.getElementById("photoTag");
+        if (type === "property_corner") tagEl.value = "Property Corner / Pin";
+        else if (type === "section_corner") tagEl.value = "Monument Close-up";
+        else if (type === "setup") tagEl.value = "Instrument Setup";
+        else if (type === "site_photo") tagEl.value = "Site Condition";
+      }
+
+      function renderDraftPhotos() {
+        const grid = document.getElementById("draftPhotoGrid");
+        if (!draftPhotos.length) { grid.innerHTML = ""; return; }
+        grid.innerHTML = draftPhotos.map((p) => {
+          const gpsText = (p.lat != null && p.lng != null)
+            ? `${Number(p.lat).toFixed(5)}, ${Number(p.lng).toFixed(5)}`
+            : "No GPS";
+          return `
+            <div class="photo-item">
+              <img src="${p.dataUrl}" alt="${escapeHtml(p.tag)}" />
+              <div class="photo-meta">${p.pointNum ? `Pt ${escapeHtml(p.pointNum)} • ` : ""}${escapeHtml(p.tag)} (${escapeHtml(p.dir)})</div>
+              <div class="photo-meta" style="color:var(--navy);font-weight:600;">${gpsText}</div>
+              <button type="button" class="photo-remove" data-remove-photo="${p.id}" aria-label="Remove photo">&times;</button>
+            </div>
+          `;
+        }).join("");
+      }
+
+      async function renderProjects() {
+        const projects = await idbGetAll("projects");
+        const logs = await idbGetAll("logs");
+        const select = document.getElementById("projectSelect");
+        const prev = select.value;
+        select.innerHTML = projects.map((p) =>
+          `<option value="${escapeHtml(p.code)}">${escapeHtml(p.code)} — ${escapeHtml(p.desc)}</option>`
+        ).join("");
+        if (prev && projects.some((p) => p.code === prev)) select.value = prev;
+        const statusFilter = document.getElementById("mapStatusFilter") ? document.getElementById("mapStatusFilter").value : "active";
+        const mapSel = document.getElementById("mapProjectFilter");
+        if (mapSel) {
+          const prevMap = mapSel.value;
+          const matchingProjs = projects.filter((p) => statusFilter === "all" || (p.status || "active") === statusFilter);
+          mapSel.innerHTML = `<option value="all">All ${statusFilter === "active" ? "Active" : statusFilter === "closed" ? "Closed" : ""} Projects</option>` + matchingProjs.map((p) =>
+            `<option value="${escapeHtml(p.code)}">${escapeHtml(p.code)} — ${escapeHtml(p.desc)}</option>`
+          ).join("");
+          if (prevMap && (prevMap === "all" || matchingProjs.some((p) => p.code === prevMap))) mapSel.value = prevMap;
+          else mapSel.value = "all";
+        }
+
+        const list = document.getElementById("projectList");
+        list.innerHTML = projects.map((p) => {
+          const st = p.status || "active";
+          const count = logs.filter((l) => l.projectCode === p.code).length;
+          const pending = logs.filter((l) => l.projectCode === p.code && l.syncStatus !== "synced").length;
+          return `
+            <div class="log-card" style="margin-bottom:8px;">
+              <div class="log-header">
+                <div>
+                  <div class="log-title">${escapeHtml(p.code)} — ${escapeHtml(p.county)}</div>
+                  <div class="log-sub">${escapeHtml(p.desc)}</div>
+                </div>
+                <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                  <span class="badge ${st === "closed" ? "badge-pending" : "badge-synced"}">${st === "closed" ? "Closed" : "Active"}</span>
+                  <span class="badge badge-type">${count} logs${pending ? ` (${pending} pending)` : ""}</span>
+                </div>
+              </div>
+              <div style="margin-top:8px;">
+                <button type="button" class="btn btn-outline btn-sm" data-toggle-proj-status="${escapeHtml(p.code)}">
+                  ${st === "closed" ? "Reopen as Active" : "Mark Closed"}
+                </button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      async function updateStatusHeader() {
+        const logs = await idbGetAll("logs");
+        const pendingCount = logs.filter((l) => l.syncStatus !== "synced").length;
+        const online = isEffectivelyOnline();
+        const pill = document.getElementById("statusPill");
+        const text = document.getElementById("statusText");
+        const badge = document.getElementById("navPendingBadge");
+
+        pill.className = "status-pill " + (!online ? "offline" : pendingCount > 0 ? "pending" : "online");
+        if (!online) {
+          text.textContent = pendingCount > 0 ? `Offline (${pendingCount})` : "Offline";
+        } else if (pendingCount > 0) {
+          text.textContent = `Online • ${pendingCount} Pending`;
+        } else {
+          text.textContent = "Online • Synced";
+        }
+
+        if (pendingCount > 0) {
+          badge.textContent = pendingCount;
+          badge.classList.remove("hidden");
+        } else {
+          badge.classList.add("hidden");
+        }
+        document.getElementById("crewSubtitle").textContent =
+          `${getEffectiveCrewChief()} • Offline-First Sync`;
+      }
+
+      async function refreshBaseSetupOptions() {
+        const dl = document.getElementById("baseSetupOptions");
+        if (!dl) return;
+        const proj = document.getElementById("projectSelect").value;
+        const logs = await idbGetAll("logs");
+        const opts = new Set();
+        logs.filter((l) => !proj || l.projectCode === proj).forEach((l) => {
+          const d = l.details || {};
+          if (l.logType === "setup" && (d.occPt || d.bsPt)) {
+            opts.add(`Occ ${d.occPt || "?"}${d.bsPt ? " / BS " + d.bsPt : ""}`);
+          } else if (l.logType === "control_bm" && d.ctrlId) {
+            opts.add(`${d.ctrlId}${d.desc ? " (" + d.desc + ")" : ""}`);
+          } else if (d.baseSetupRef) {
+            opts.add(d.baseSetupRef);
+          }
+        });
+        dl.innerHTML = Array.from(opts).map((v) => `<option value="${escapeHtml(v)}"></option>`).join("");
+      }
+
+      async function renderQueue() {
+        const logs = (await idbGetAll("logs")).sort((a, b) => new Date(b.occurredAt) - new Date(a.occurredAt));
+        const pending = logs.filter((l) => l.syncStatus === "pending" || l.syncStatus === "error").length;
+        const synced = logs.filter((l) => l.syncStatus === "synced").length;
+        const photoTotal = logs.reduce((acc, l) => acc + (l.photos ? l.photos.length : 0), 0);
+
+        refreshBaseSetupOptions();
+        document.getElementById("statPending").textContent = pending;
+        document.getElementById("statSynced").textContent = synced;
+        document.getElementById("statPhotos").textContent = photoTotal;
+
+        const filtered = logs.filter((l) => {
+          if (currentFilter === "all") return true;
+          if (currentFilter === "pending") return l.syncStatus === "pending";
+          if (currentFilter === "synced") return l.syncStatus === "synced";
+          if (currentFilter === "error") return l.syncStatus === "error";
+          if (currentFilter === "section_corner") return l.logType === "section_corner";
+          if (currentFilter === "property_corner") return l.logType === "property_corner";
+          return true;
+        });
+
+        const container = document.getElementById("queueList");
+        if (!filtered.length) {
+          container.innerHTML = `<p style="text-align:center;color:var(--muted);padding:18px 0;">No field logs match this filter yet.</p>`;
+          return;
+        }
+
+        const typeLabels = {
+          setup: "Setup / Notes",
+          section_corner: "Section Corner",
+          property_corner: "Property Corner",
+          site_photo: "Site Photo",
+          control_bm: "Control / BM"
+        };
+
+        container.innerHTML = filtered.map((l) => {
+          const badgeClass = l.syncStatus === "synced" ? "badge-synced" : l.syncStatus === "error" ? "badge-error" : "badge-pending";
+          const badgeText = l.syncStatus === "synced" ? "Synced" : l.syncStatus === "error" ? "Sync Error" : "Pending Sync";
+          const detailSummary = buildDetailSummary(l);
+          const thumbs = (l.photos || []).map((p, idx) =>
+            `<img src="${p.dataUrl}" data-preview-log="${l.id}" data-preview-idx="${idx}" alt="${escapeHtml(p.tag)}" />`
+          ).join("");
+
+          return `
+            <div class="log-card status-${l.syncStatus}">
+              <div class="log-header">
+                <div>
+                  <div class="log-title">${escapeHtml(l.projectCode)} • ${typeLabels[l.logType] || l.logType}</div>
+                  <div class="log-sub">${formatTime(l.occurredAt)} • ${escapeHtml(l.crewChief || "Crew")} ${l.lat ? `• ${Number(l.lat).toFixed(5)}, ${Number(l.lng).toFixed(5)}` : ""}</div>
+                </div>
+                <span class="badge ${badgeClass}">${badgeText}</span>
+              </div>
+              ${detailSummary ? `<div style="font-size:12.5px;color:var(--slate);font-weight:600;margin-bottom:4px;">${escapeHtml(detailSummary)}</div>` : ""}
+              ${l.notes ? `<div class="log-notes">${escapeHtml(l.notes)}</div>` : ""}
+              ${l.syncError ? `<div style="font-size:12px;color:var(--red);margin-top:4px;">Error: ${escapeHtml(l.syncError)}</div>` : ""}
+              ${thumbs ? `<div class="log-thumbs">${thumbs}</div>` : ""}
+              <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" data-edit-log="${l.id}">Edit</button>
+                ${l.syncStatus !== "synced" ? `<button type="button" class="btn btn-outline btn-sm" data-retry-log="${l.id}">Retry Sync</button>` : ""}
+                <button type="button" class="btn btn-danger btn-sm" data-delete-log="${l.id}">${l.syncStatus === "synced" ? "Delete (Local + DB)" : "Delete"}</button>
+              </div>
+            </div>
+          `;
+        }).join("");
+      }
+
+      function buildDetailSummary(l) {
+        const d = l.details || {};
+        const coordTag = d.coordStatus ? ` • [${d.coordStatus}]` : "";
+        const rawTag = d.gpsRawLogFile ? ` • Raw Log: ${d.gpsRawLogFile}` : "";
+        const baseTag = d.baseSetupRef ? ` • From: ${d.baseSetupRef}` : "";
+        if (l.logType === "section_corner") {
+          return `Sec ${d.sec || "?"} ${d.twp || ""} ${d.rng || ""} • ${d.cornerPos || ""} • ${d.monAction || ""} (${d.monType || "No mat."})${coordTag}${baseTag}${rawTag}`;
+        }
+        if (l.logType === "property_corner") {
+          return `${d.propCornerDesc || "Property Corner"} • ${d.propAction || ""} (${d.propMonType || "No mat."})${coordTag}${baseTag}${rawTag}`;
+        }
+        if (l.logType === "setup") {
+          return `${l.instrument || ""} • Occ: ${d.occPt || "—"} • BS: ${d.bsPt || "—"} • HI: ${d.hiFt || "—"} ft${coordTag}${baseTag}${rawTag}`;
+        }
+        if (l.logType === "site_photo") {
+          return `${d.subject || "Site Photo"}${d.station ? " @ " + d.station : ""}${coordTag}${baseTag}${rawTag}`;
+        }
+        if (l.logType === "control_bm") {
+          return `${d.ctrlId || "BM"} • N:${d.northing || "—"} E:${d.easting || "—"} El:${d.elev || "—"}${coordTag}${baseTag}${rawTag}`;
+        }
+        return `${coordTag}${baseTag}${rawTag}`;
+      }
+
+      /* ---------------- Map & Aerial / Counties / Townships / Sections ---------------- */
+      let leafletMap = null;
+      let aerialLayer = null;
+      let countyLayer = null;
+      let townshipLayer = null;
+      let sectionLayer = null;
+      let markerGroup = null;
+
+      function initMapIfNeeded() {
+        const mapEl = document.getElementById("surveyMap");
+        if (typeof L === "undefined") {
+          mapEl.innerHTML = `<div style="padding:24px;text-align:center;color:var(--muted);font-weight:600;">Map libraries require an internet connection. Field logging and GPS capture continue to work offline.</div>`;
+          return false;
+        }
+        if (leafletMap) return true;
+
+        leafletMap = L.map("surveyMap", { center: [38.8792, -99.3268], zoom: 12 });
+
+        aerialLayer = L.tileLayer(
+          "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+          { maxZoom: 19, attribution: "Esri World Imagery" }
+        );
+        countyLayer = L.layerGroup();
+        townshipLayer = L.layerGroup();
+        sectionLayer = L.layerGroup();
+
+        if (document.getElementById("toggleAerial").checked) aerialLayer.addTo(leafletMap);
+        if (document.getElementById("toggleCounty").checked) countyLayer.addTo(leafletMap);
+        if (document.getElementById("toggleTownship").checked) townshipLayer.addTo(leafletMap);
+        if (document.getElementById("togglePlss").checked) sectionLayer.addTo(leafletMap);
+
+        markerGroup = L.layerGroup().addTo(leafletMap);
+        leafletMap.on("moveend", refreshAllOverlays);
+        leafletMap.on("zoomend", refreshMapMarkers);
+        refreshAllOverlays();
+        return true;
+      }
+
+      async function queryArcGisGeoJson(layerUrl, bounds, outFields) {
+        const bbox = `${bounds.getWest()},${bounds.getSouth()},${bounds.getEast()},${bounds.getNorth()}`;
+        const url = `${layerUrl}/query?where=1%3D1&geometry=${bbox}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=${encodeURIComponent(outFields)}&outSR=4326&f=geojson`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      }
+
+      async function refreshCounties() {
+        if (!leafletMap || !countyLayer) return;
+        if (!document.getElementById("toggleCounty").checked) return;
+        try {
+          const gj = await queryArcGisGeoJson(
+            "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1",
+            leafletMap.getBounds(),
+            "NAME,BASENAME,GEOID"
+          );
+          countyLayer.clearLayers();
+          const labeled = new Set();
+          L.geoJSON(gj, {
+            style: { color: "#ef4444", weight: 2.5, opacity: 0.9, fillOpacity: 0 },
+            onEachFeature: (feat, layer) => {
+              const p = feat.properties || {};
+              const name = p.BASENAME || p.NAME || "";
+              const key = p.GEOID || name;
+              if (!name || labeled.has(key)) return;
+              labeled.add(key);
+              L.marker(layer.getBounds().getCenter(), {
+                interactive: false,
+                icon: L.divIcon({
+                  className: "county-label",
+                  html: escapeHtml(name),
+                  iconSize: [110, 20],
+                  iconAnchor: [55, 10]
+                })
+              }).addTo(countyLayer);
+            }
+          }).addTo(countyLayer);
+        } catch (_) {}
+      }
+
+      async function refreshTownships() {
+        if (!leafletMap || !townshipLayer) return;
+        if (!document.getElementById("toggleTownship").checked || leafletMap.getZoom() < 8) {
+          townshipLayer.clearLayers();
+          return;
+        }
+        try {
+          const gj = await queryArcGisGeoJson(
+            "https://gis.blm.gov/arcgis/rest/services/Cadastral/BLM_Natl_PLSS_CadNSDI/MapServer/1",
+            leafletMap.getBounds(),
+            "TWNSHPLAB,PLSSID"
+          );
+          townshipLayer.clearLayers();
+          const labeled = new Set();
+          L.geoJSON(gj, {
+            style: { color: "#3b82f6", weight: 3, opacity: 0.85, fillOpacity: 0 },
+            onEachFeature: (feat, layer) => {
+              const p = feat.properties || {};
+              const lbl = p.TWNSHPLAB || "";
+              const key = p.PLSSID || lbl;
+              if (!lbl || labeled.has(key)) return;
+              labeled.add(key);
+              L.marker(layer.getBounds().getCenter(), {
+                interactive: false,
+                icon: L.divIcon({
+                  className: "plss-twp-label",
+                  html: escapeHtml(lbl),
+                  iconSize: [90, 20],
+                  iconAnchor: [45, 10]
+                })
+              }).addTo(townshipLayer);
+            }
+          }).addTo(townshipLayer);
+        } catch (_) {}
+      }
+
+      async function refreshSections() {
+        if (!leafletMap || !sectionLayer) return;
+        if (!document.getElementById("togglePlss").checked || leafletMap.getZoom() < 11) {
+          sectionLayer.clearLayers();
+          return;
+        }
+        try {
+          const gj = await queryArcGisGeoJson(
+            "https://gis.blm.gov/arcgis/rest/services/Cadastral/BLM_Natl_PLSS_CadNSDI/MapServer/2",
+            leafletMap.getBounds(),
+            "FRSTDIVNO,FRSTDIVLAB,FRSTDIVID,PLSSID"
+          );
+          sectionLayer.clearLayers();
+          const labeled = new Set();
+          L.geoJSON(gj, {
+            style: { color: "#fde047", weight: 1.8, opacity: 0.9, fillOpacity: 0 },
+            onEachFeature: (feat, layer) => {
+              const p = feat.properties || {};
+              const rawNum = p.FRSTDIVNO || p.FRSTDIVLAB || "";
+              const secNum = String(rawNum).replace(/^0+/, "");
+              const key = p.FRSTDIVID || `${p.PLSSID || ""}_${secNum}`;
+              if (!secNum || labeled.has(key)) return;
+              labeled.add(key);
+              L.marker(layer.getBounds().getCenter(), {
+                interactive: false,
+                icon: L.divIcon({
+                  className: "plss-sec-label",
+                  html: escapeHtml(secNum),
+                  iconSize: [36, 20],
+                  iconAnchor: [18, 10]
+                })
+              }).addTo(sectionLayer);
+            }
+          }).addTo(sectionLayer);
+        } catch (_) {}
+      }
+
+      function refreshAllOverlays() {
+        refreshCounties();
+        refreshTownships();
+        refreshSections();
+      }
+
+      async function renderMapView() {
+        if (!initMapIfNeeded()) return;
+        setTimeout(() => leafletMap.invalidateSize(), 80);
+        await refreshMapMarkers(true);
+      }
+
+      function createSurveyMarker(lat, lng, log, hasPhoto) {
+        let svg = null;
+        const monAct = (log.details && log.details.monAction) || "";
+        const propAct = (log.details && log.details.propAction) || "";
+        if ((log.logType === "section_corner" && monAct === "Historical / Record Calculated") ||
+            (log.logType === "property_corner" && propAct === "Historical / Record Calculated")) {
+          svg = `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="12,2.5 21.5,12 12,21.5 2.5,12" fill="none" stroke="#ffffff" stroke-width="5"/><polygon points="12,2.5 21.5,12 12,21.5 2.5,12" fill="none" stroke="#a855f7" stroke-width="2.8" stroke-dasharray="4,2.5"/></svg>`;
+        } else if (log.logType === "section_corner") {
+          svg = `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="12,3 22,20 2,20" fill="none" stroke="#ffffff" stroke-width="5"/><polygon points="12,3 22,20 2,20" fill="none" stroke="#ef4444" stroke-width="2.8"/></svg>`;
+        } else if (log.logType === "property_corner") {
+          const act = (log.details && log.details.propAction) || "";
+          if (act === "Set New Monument") {
+            svg = `<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="#ef4444" stroke="#ffffff" stroke-width="2.5"/></svg>`;
+          } else if (act === "Searched - Not Found") {
+            svg = `<svg width="22" height="22" viewBox="0 0 24 24"><path d="M5,5 L19,19 M19,5 L5,19" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/><path d="M5,5 L19,19 M19,5 L5,19" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+          } else {
+            svg = `<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5" fill="none" stroke="#ffffff" stroke-width="4.5"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="#ef4444" stroke-width="3"/></svg>`;
+          }
+        }
+        if (svg) {
+          return L.marker([lat, lng], {
+            icon: L.divIcon({
+              className: "survey-svg-marker",
+              html: svg,
+              iconSize: [24, 24],
+              iconAnchor: [12, 12]
+            })
+          });
+        }
+        return L.circleMarker([lat, lng], {
+          radius: hasPhoto ? 8 : 7,
+          color: hasPhoto ? "#1b365d" : "#ffffff",
+          weight: 2,
+          fillColor: hasPhoto ? "#d97706" : "#1b365d",
+          fillOpacity: 0.95
+        });
+      }
+
+      async function refreshMapMarkers(fitToPins) {
+        if (!leafletMap || !markerGroup) return;
+        markerGroup.clearLayers();
+        const filterStatus = document.getElementById("mapStatusFilter").value;
+        const filterProj = document.getElementById("mapProjectFilter").value;
+        const projects = await idbGetAll("projects");
+        const statusByCode = {};
+        projects.forEach((p) => { statusByCode[p.code] = p.status || "active"; });
+        const logs = await idbGetAll("logs");
+        const rawPins = [];
+        const bounds = [];
+        let photoPins = 0;
+
+        logs.forEach((l) => {
+          const projStatus = statusByCode[l.projectCode] || "active";
+          if (filterStatus !== "all" && projStatus !== filterStatus) return;
+          if (filterProj !== "all" && l.projectCode !== filterProj) return;
+          const photos = l.photos || [];
+          if (photos.length) {
+            photos.forEach((p) => {
+              const lat = p.lat != null ? p.lat : l.lat;
+              const lng = p.lng != null ? p.lng : l.lng;
+              if (lat == null || lng == null) return;
+              photoPins++;
+              bounds.push([lat, lng]);
+              const ptLabel = p.pointNum ? `Pt #${escapeHtml(p.pointNum)} • ` : "";
+              const summary = buildDetailSummary(l);
+              const popupHtml = `
+                <div style="min-width:190px;font-family:system-ui,sans-serif;">
+                  <div style="font-weight:700;color:#1b365d;margin-bottom:3px;">${escapeHtml(l.projectCode)} • ${ptLabel}${escapeHtml(p.tag)}</div>
+                  ${summary ? `<div style="font-size:11.5px;color:#2c5282;font-weight:600;margin-bottom:3px;">${escapeHtml(summary)}</div>` : ""}
+                  <div style="font-size:11.5px;color:#475569;margin-bottom:6px;">Facing ${escapeHtml(p.dir)} • ${formatTime(p.takenAt)}</div>
+                  ${p.dataUrl ? `<img src="${p.dataUrl}" style="width:100%;max-height:130px;object-fit:cover;border-radius:6px;margin-bottom:6px;" alt="Site photo" />` : ""}
+                  <div style="font-size:11px;font-family:monospace;">${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}</div>
+                  ${l.notes ? `<div style="font-size:12px;margin-top:4px;">${escapeHtml(l.notes)}</div>` : ""}
+                </div>
+              `;
+              rawPins.push({ lat, lng, log: l, hasPhoto: true, popupHtml });
+            });
+          } else if (l.lat != null && l.lng != null) {
+            bounds.push([l.lat, l.lng]);
+            const summary = buildDetailSummary(l);
+            const popupHtml = `
+              <div style="font-family:system-ui,sans-serif;">
+                <div style="font-weight:700;color:#1b365d;">${escapeHtml(l.projectCode)} • ${escapeHtml(l.logType)}</div>
+                ${summary ? `<div style="font-size:11.5px;color:#2c5282;font-weight:600;margin-top:2px;">${escapeHtml(summary)}</div>` : ""}
+                <div style="font-size:11.5px;color:#475569;">${formatTime(l.occurredAt)}</div>
+                ${l.notes ? `<div style="font-size:12px;margin-top:4px;">${escapeHtml(l.notes)}</div>` : ""}
+              </div>
+            `;
+            rawPins.push({ lat: l.lat, lng: l.lng, log: l, hasPhoto: false, popupHtml });
+          }
+        });
+
+        if (fitToPins === true && bounds.length) {
+          leafletMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 17 });
+        }
+
+        // Pixel-aware spiderfying for overlapping pins within 14px
+        const placed = new Array(rawPins.length).fill(false);
+        const pts = rawPins.map((pin) => leafletMap.latLngToLayerPoint([pin.lat, pin.lng]));
+
+        for (let i = 0; i < rawPins.length; i++) {
+          if (placed[i]) continue;
+          const group = [i];
+          placed[i] = true;
+          for (let j = i + 1; j < rawPins.length; j++) {
+            if (placed[j]) continue;
+            if (Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) < 14) {
+              group.push(j);
+              placed[j] = true;
+            }
+          }
+
+          if (group.length === 1) {
+            const p = rawPins[i];
+            createSurveyMarker(p.lat, p.lng, p.log, p.hasPhoto).bindPopup(p.popupHtml).addTo(markerGroup);
+          } else {
+            const centerLat = group.reduce((sum, idx) => sum + rawPins[idx].lat, 0) / group.length;
+            const centerLng = group.reduce((sum, idx) => sum + rawPins[idx].lng, 0) / group.length;
+            const centerPt = leafletMap.latLngToLayerPoint([centerLat, centerLng]);
+            L.circleMarker([centerLat, centerLng], {
+              radius: 3.5,
+              color: "#ffffff",
+              weight: 1.5,
+              fillColor: "#0f172a",
+              fillOpacity: 1
+            }).addTo(markerGroup);
+
+            const radiusPx = Math.min(46, 22 + group.length * 3);
+            group.forEach((pinIdx, k) => {
+              const angle = (2 * Math.PI * k) / group.length - Math.PI / 2;
+              const offsetPt = L.point(
+                centerPt.x + radiusPx * Math.cos(angle),
+                centerPt.y + radiusPx * Math.sin(angle)
+              );
+              const outLl = leafletMap.layerPointToLatLng(offsetPt);
+              L.polyline([[centerLat, centerLng], [outLl.lat, outLl.lng]], {
+                color: "#ffffff",
+                weight: 1.8,
+                dashArray: "3,4",
+                opacity: 0.9
+              }).addTo(markerGroup);
+              const p = rawPins[pinIdx];
+              createSurveyMarker(outLl.lat, outLl.lng, p.log, p.hasPhoto).bindPopup(p.popupHtml).addTo(markerGroup);
+            });
+          }
+        }
+
+        document.getElementById("mapPinCount").textContent =
+          `Showing ${photoPins} photo pin(s) & ${bounds.length - photoPins} log pin(s) with GPS coordinates.`;
+      }
+
+      /* ---------------- Actions ---------------- */
+      function getPhotoGpsPosition() {
+        return new Promise((resolve) => {
+          const fallbackLat = document.getElementById("latInput").value;
+          const fallbackLng = document.getElementById("lngInput").value;
+          const fallbackAcc = document.getElementById("gpsReadout").dataset.acc;
+          const fallback = {
+            lat: fallbackLat ? parseFloat(fallbackLat) : null,
+            lng: fallbackLng ? parseFloat(fallbackLng) : null,
+            accuracyM: fallbackAcc ? parseFloat(fallbackAcc) : null
+          };
+          if (!navigator.geolocation) { resolve(fallback); return; }
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({
+              lat: parseFloat(pos.coords.latitude.toFixed(6)),
+              lng: parseFloat(pos.coords.longitude.toFixed(6)),
+              accuracyM: Math.round(pos.coords.accuracy)
+            }),
+            () => resolve(fallback),
+            { enableHighAccuracy: true, timeout: 3500, maximumAge: 5000 }
+          );
+        });
+      }
+
+      function grabGps() {
+        if (!navigator.geolocation) {
+          showToast("Geolocation is not supported on this browser.");
+          return;
+        }
+        document.getElementById("gpsReadout").innerHTML = "<strong>GPS:</strong> Acquiring fix...";
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = pos.coords.latitude.toFixed(6);
+            const lng = pos.coords.longitude.toFixed(6);
+            const acc = Math.round(pos.coords.accuracy);
+            document.getElementById("latInput").value = lat;
+            document.getElementById("lngInput").value = lng;
+            const n83 = datumTransform(pos.coords.latitude, pos.coords.longitude, true);
+            document.getElementById("nad83LatInput").value = n83.lat.toFixed(8);
+            document.getElementById("nad83LngInput").value = n83.lng.toFixed(8);
+            document.getElementById("gpsReadout").innerHTML =
+              `<strong>GPS (WGS84):</strong> ${lat}, ${lng} (±${acc}m)`;
+            document.getElementById("gpsReadout").dataset.acc = acc;
+            showToast("GPS coordinates captured");
+          },
+          (err) => {
+            document.getElementById("gpsReadout").innerHTML = "<strong>GPS:</strong> Unavailable — enter manually";
+            showToast("GPS error: " + err.message);
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+      }
+
+      async function saveFieldLog() {
+        const projectCode = document.getElementById("projectSelect").value;
+        if (!projectCode) { showToast("Please select a project."); return; }
+
+        const notes = document.getElementById("fieldNotes").value.trim();
+        let details = {};
+        let instrument = document.getElementById("setupMethod").value;
+
+        if (currentLogType === "setup") {
+          details = {
+            occPt: document.getElementById("occPt").value.trim(),
+            bsPt: document.getElementById("bsPt").value.trim(),
+            hiFt: document.getElementById("hiFt").value.trim(),
+            rodHt: document.getElementById("rodHt").value.trim(),
+            collectorFile: document.getElementById("collectorFile").value.trim()
+          };
+        } else if (currentLogType === "section_corner") {
+          details = {
+            sec: document.getElementById("plssSec").value.trim(),
+            twp: document.getElementById("plssTwp").value.trim().toUpperCase(),
+            rng: document.getElementById("plssRng").value.trim().toUpperCase(),
+            cornerPos: document.getElementById("cornerPos").value,
+            monAction: document.getElementById("monAction").value,
+            monType: document.getElementById("monType").value.trim(),
+            monCondition: document.getElementById("monCondition").value.trim(),
+            monTies: document.getElementById("monTies").value.trim()
+          };
+        } else if (currentLogType === "property_corner") {
+          details = {
+            propCornerDesc: document.getElementById("propCornerDesc").value.trim(),
+            propAction: document.getElementById("propAction").value,
+            propMonType: document.getElementById("propMonType").value.trim(),
+            propCondition: document.getElementById("propCondition").value.trim(),
+            propTies: document.getElementById("propTies").value.trim()
+          };
+        } else if (currentLogType === "site_photo") {
+          details = {
+            subject: document.getElementById("siteSubject").value,
+            station: document.getElementById("siteStation").value.trim()
+          };
+        } else if (currentLogType === "control_bm") {
+          details = {
+            ctrlId: document.getElementById("ctrlId").value.trim(),
+            northing: document.getElementById("ctrlNorthing").value.trim(),
+            easting: document.getElementById("ctrlEasting").value.trim(),
+            elev: document.getElementById("ctrlElev").value.trim(),
+            desc: document.getElementById("ctrlDesc").value.trim()
+          };
+        }
+
+        details.coordStatus = document.getElementById("coordStatus").value;
+        details.gpsRawLogFile = document.getElementById("gpsRawLogFile").value.trim();
+        details.baseSetupRef = document.getElementById("baseSetupRef").value.trim();
+
+        if (!notes && draftPhotos.length === 0 && currentLogType === "setup" && !details.occPt && !details.gpsRawLogFile) {
+          showToast("Add fieldnotes, setup info, or a photo before saving.");
+          return;
+        }
+
+        const latVal = document.getElementById("latInput").value;
+        const lngVal = document.getElementById("lngInput").value;
+        const accVal = document.getElementById("gpsReadout").dataset.acc;
+
+        const wasEditing = Boolean(editingLogId);
+        const snapPhotos = document.getElementById("chkSnapPhotosToLogCoords").checked;
+        const parsedLat = latVal ? parseFloat(latVal) : null;
+        const parsedLng = lngVal ? parseFloat(lngVal) : null;
+        const finalPhotos = draftPhotos.map((p) => {
+          if (snapPhotos && parsedLat != null && parsedLng != null) {
+            return Object.assign({}, p, { lat: parsedLat, lng: parsedLng });
+          }
+          return p;
+        });
+        let pickedDate = (document.getElementById("logDateInput").value || "").trim();
+        if (/^\d{4}$/.test(pickedDate)) pickedDate = `${pickedDate}-01-01`;
+        if (pickedDate && !/^\d{4}-\d{2}-\d{2}$/.test(pickedDate)) {
+          showToast("Enter Survey / Record Date as YYYY-MM-DD.");
+          return;
+        }
+        let finalOccurredAt = editingOccurredAt || new Date().toISOString();
+        if (pickedDate) {
+          const baseYmd = finalOccurredAt.slice(0, 10);
+          if (pickedDate !== baseYmd) {
+            finalOccurredAt = new Date(pickedDate + "T12:00:00Z").toISOString();
+          }
+        }
+        const record = {
+          id: editingLogId || uuid(),
+          projectCode,
+          logType: currentLogType,
+          occurredAt: finalOccurredAt,
+          crewChief: getEffectiveCrewChief(),
+          instrument,
+          crs: document.getElementById("crsSelect").value,
+          lat: (latVal ? parseFloat(latVal) : null) ?? (document.getElementById("nad83LatInput").value ? parseFloat(document.getElementById("nad83LatInput").value) : null),
+          lng: (lngVal ? parseFloat(lngVal) : null) ?? (document.getElementById("nad83LngInput").value ? parseFloat(document.getElementById("nad83LngInput").value) : null),
+          nad83Lat: document.getElementById("nad83LatInput").value ? parseFloat(document.getElementById("nad83LatInput").value) : null,
+          nad83Lng: document.getElementById("nad83LngInput").value ? parseFloat(document.getElementById("nad83LngInput").value) : null,
+          accuracyM: accVal ? parseFloat(accVal) : null,
+          notes,
+          details,
+          photos: finalPhotos,
+          syncStatus: "pending",
+          syncError: null,
+          syncedAt: null
+        };
+
+        await idbPut("logs", record);
+        cancelEditMode(true);
+        await updateStatusHeader();
+
+        if (isEffectivelyOnline() && appSettings.autoSync === "true" && appSettings.supaUrl && appSettings.supaKey) {
+          showToast(wasEditing ? "Updated & syncing to Supabase..." : "Saved locally — syncing to Supabase...");
+          await syncPendingLogs([record.id]);
+        } else {
+          showToast(wasEditing ? "Entry updated offline (queued for sync)" : "Saved offline to local queue");
+        }
+      }
+
+      function cancelEditMode(keepEmpty) {
+        editingLogId = null;
+        editingOccurredAt = null;
+        document.getElementById("logDateInput").value = localTodayYmd();
+        document.getElementById("editModeBanner").classList.add("hidden");
+        document.getElementById("chkSnapPhotosToLogCoords").checked = false;
+        document.getElementById("btnSaveLog").textContent = "Save Field Log Locally";
+        document.getElementById("fieldNotes").value = "";
+        document.getElementById("nad83LatInput").value = "";
+        document.getElementById("nad83LngInput").value = "";
+        draftPhotos = [];
+        renderDraftPhotos();
+        if (!keepEmpty) showToast("Edit cancelled");
+      }
+
+      async function loadLogForEdit(logId) {
+        const l = await idbGet("logs", logId);
+        if (!l) return;
+        editingLogId = l.id;
+        editingOccurredAt = l.occurredAt;
+        if (l.occurredAt) document.getElementById("logDateInput").value = l.occurredAt.slice(0, 10);
+
+        document.getElementById("projectSelect").value = l.projectCode;
+        switchLogType(l.logType);
+        document.getElementById("crsSelect").value = l.crs || "EPSG:3419";
+        document.getElementById("latInput").value = l.lat != null ? l.lat : "";
+        document.getElementById("nad83LatInput").value = l.nad83Lat != null ? l.nad83Lat : "";
+        document.getElementById("nad83LngInput").value = l.nad83Lng != null ? l.nad83Lng : "";
+        document.getElementById("lngInput").value = l.lng != null ? l.lng : "";
+        document.getElementById("gpsReadout").innerHTML = l.lat != null
+          ? `<strong>GPS (WGS84):</strong> ${l.lat}, ${l.lng}${l.accuracyM ? ` (±${l.accuracyM}m)` : ""}`
+          : `<strong>GPS (WGS84):</strong> Not captured yet`;
+        if (l.accuracyM) document.getElementById("gpsReadout").dataset.acc = l.accuracyM;
+
+        const d = l.details || {};
+        document.getElementById("coordStatus").value = d.coordStatus || "Raw";
+        document.getElementById("gpsRawLogFile").value = d.gpsRawLogFile || "";
+        document.getElementById("baseSetupRef").value = d.baseSetupRef || "";
+        document.getElementById("fieldNotes").value = l.notes || "";
+
+        if (l.logType === "setup") {
+          document.getElementById("setupMethod").value = l.instrument || "Carlson BRx7 Base/Rover";
+          document.getElementById("occPt").value = d.occPt || "";
+          document.getElementById("bsPt").value = d.bsPt || "";
+          document.getElementById("hiFt").value = d.hiFt || "";
+          document.getElementById("rodHt").value = d.rodHt || "";
+          document.getElementById("collectorFile").value = d.collectorFile || "";
+        } else if (l.logType === "section_corner") {
+          document.getElementById("plssSec").value = d.sec || "";
+          document.getElementById("plssTwp").value = d.twp || "";
+          document.getElementById("plssRng").value = d.rng || "";
+          document.getElementById("cornerPos").value = d.cornerPos || "NW Corner";
+          document.getElementById("monAction").value = d.monAction || "Found Existing";
+          document.getElementById("monType").value = d.monType || "";
+          document.getElementById("monCondition").value = d.monCondition || "";
+          document.getElementById("monTies").value = d.monTies || "";
+        } else if (l.logType === "property_corner") {
+          document.getElementById("propCornerDesc").value = d.propCornerDesc || "";
+          document.getElementById("propAction").value = d.propAction || "Found Existing";
+          document.getElementById("propMonType").value = d.propMonType || "";
+          document.getElementById("propCondition").value = d.propCondition || "";
+          document.getElementById("propTies").value = d.propTies || "";
+        } else if (l.logType === "site_photo") {
+          document.getElementById("siteSubject").value = d.subject || "Site Overview";
+          document.getElementById("siteStation").value = d.station || "";
+        } else if (l.logType === "control_bm") {
+          document.getElementById("ctrlId").value = d.ctrlId || "";
+          document.getElementById("ctrlNorthing").value = d.northing || "";
+          document.getElementById("ctrlEasting").value = d.easting || "";
+          document.getElementById("ctrlElev").value = d.elev || "";
+          document.getElementById("ctrlDesc").value = d.desc || "";
+        }
+
+        draftPhotos = (l.photos || []).slice();
+        renderDraftPhotos();
+
+        document.getElementById("editModeText").textContent = `Editing ${l.projectCode} (${formatTime(l.occurredAt)})`;
+        document.getElementById("chkSnapPhotosToLogCoords").checked = (d.coordStatus === "Adjusted");
+        document.getElementById("editModeBanner").classList.remove("hidden");
+        document.getElementById("btnSaveLog").textContent = "Update Field Log";
+        switchView("view-log");
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+
+      /* ---------------- Supabase Sync Engine ---------------- */
+      async function syncSingleLog(log) {
+        const baseUrl = appSettings.supaUrl.replace(/\/+$/, "");
+        const key = appSettings.supaKey.trim();
+        const bucket = (appSettings.supaBucket || "project-attachments").trim();
+        const uploadedPaths = [];
+
+        if (log.photos && log.photos.length) {
+          for (let i = 0; i < log.photos.length; i++) {
+            const p = log.photos[i];
+            const blob = dataUrlToBlob(p.dataUrl);
+            const mime = blob.type || "image/jpeg";
+            const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/heic" ? "heic" : "jpg";
+            const path = `field_logs/${log.projectCode}/${log.id}/${p.id}.${ext}`;
+            const uploadRes = await fetch(`${baseUrl}/storage/v1/object/${bucket}/${path}`, {
+              method: "POST",
+              headers: authHeaders({ "Content-Type": mime,
+                "x-upsert": "true"
+               }),
+              body: blob
+            });
+            if (!uploadRes.ok) {
+              const errTxt = await uploadRes.text();
+              throw new Error(`Storage upload failed (${uploadRes.status}): ${errTxt.slice(0, 120)}`);
+            }
+            uploadedPaths.push({
+              path,
+              point_number: p.pointNum || null,
+              tag: p.tag,
+              dir: p.dir,
+              takenAt: p.takenAt,
+              lat: p.lat ?? null,
+              lng: p.lng ?? null,
+              accuracy_m: p.accuracyM ?? null
+            });
+          }
+        }
+
+        let resolvedCornerId = log.cornerId || null;
+        if (!resolvedCornerId && log.logType === "section_corner" && log.details && log.details.sec && log.details.twp && log.details.rng && log.details.cornerPos) {
+          try {
+            const twp = String(log.details.twp).trim().toUpperCase();
+            const rng = String(log.details.rng).trim().toUpperCase();
+            const sec = parseInt(log.details.sec, 10);
+            const pos = String(log.details.cornerPos).trim();
+            const cornerKey = `PLSS:${twp}-${rng}-S${sec}:${pos}`;
+            const cRes = await fetch(`${baseUrl}/rest/v1/survey_corners?on_conflict=corner_key`, {
+              method: "POST",
+              headers: authHeaders({ "Content-Type": "application/json",
+                "Prefer": "resolution=ignore-duplicates,return=representation"
+               }),
+              body: JSON.stringify({
+                corner_key: cornerKey,
+                corner_type: "section_corner",
+                corner_name: `Sec ${sec} ${twp} ${rng} - ${pos}`,
+                plss_sec: sec,
+                plss_twp: twp,
+                plss_rng: rng,
+                corner_pos: pos,
+                lat: log.lat,
+                lng: log.lng,
+                nad83_lat: log.nad83Lat ?? null,
+                nad83_lng: log.nad83Lng ?? null
+              })
+            });
+            if (cRes.ok) {
+              let cRows = await cRes.json();
+              if ((!cRows || !cRows.length)) {
+                const gRes = await fetch(`${baseUrl}/rest/v1/survey_corners?corner_key=eq.${encodeURIComponent(cornerKey)}&select=id`, {
+                  headers: authHeaders()
+                });
+                if (gRes.ok) cRows = await gRes.json();
+              }
+              if (cRows && cRows[0] && cRows[0].id) resolvedCornerId = cRows[0].id;
+            }
+          } catch (_) { /* survey_corners optional until migrated */ }
+        }
+
+        const payload = {
+          id: log.id,
+          corner_id: resolvedCornerId,
+          project_code: log.projectCode,
+          log_type: log.logType,
+          occurred_at: log.occurredAt,
+          crew_chief: log.crewChief,
+          instrument: log.instrument,
+          crs: log.crs,
+          lat: log.lat,
+          lng: log.lng,
+          nad83_lat: log.nad83Lat ?? null,
+          nad83_lng: log.nad83Lng ?? null,
+          accuracy_m: log.accuracyM,
+          notes: log.notes,
+          review_status: log.reviewStatus || "pending_review",
+          details: log.details,
+          photo_urls: uploadedPaths
+        };
+
+        const dbRes = await fetch(`${baseUrl}/rest/v1/field_survey_logs`, {
+          method: "POST",
+          headers: authHeaders({ "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=minimal"
+           }),
+          body: JSON.stringify(payload)
+        });
+
+        if (!dbRes.ok) {
+          const errTxt = await dbRes.text();
+          throw new Error(`DB insert failed (${dbRes.status}): ${errTxt.slice(0, 120)}`);
+        }
+      }
+
+      async function syncPendingLogs(targetIds) {
+        if (isSyncing) return;
+        if (!isEffectivelyOnline()) {
+          showToast("Device is offline. Logs remain safely queued.");
+          return;
+        }
+        if (!appSettings.supaUrl || !appSettings.supaKey) {
+          showToast("Configure Supabase URL & Key in Sync Setup first.");
+          return;
+        }
+
+        const allLogs = await idbGetAll("logs");
+        const toSync = allLogs.filter((l) => {
+          if (targetIds && targetIds.length) return targetIds.includes(l.id);
+          return l.syncStatus !== "synced";
+        });
+
+        if (!toSync.length) {
+          showToast("All field logs are already synced.");
+          return;
+        }
+
+        isSyncing = true;
+        const wrap = document.getElementById("syncProgressWrap");
+        const bar = document.getElementById("syncProgressBar");
+        const txt = document.getElementById("syncProgressText");
+        wrap.classList.remove("hidden");
+
+        let okCount = 0;
+        let failCount = 0;
+
+        for (let i = 0; i < toSync.length; i++) {
+          const log = toSync[i];
+          txt.textContent = `Syncing ${i + 1} of ${toSync.length} (${log.projectCode})...`;
+          bar.style.width = `${Math.round(((i + 0.5) / toSync.length) * 100)}%`;
+          try {
+            await syncSingleLog(log);
+            log.syncStatus = "synced";
+            log.syncError = null;
+            log.syncedAt = new Date().toISOString();
+            okCount++;
+          } catch (err) {
+            log.syncStatus = "error";
+            log.syncError = err.message || "Unknown sync error";
+            failCount++;
+          }
+          await idbPut("logs", log);
+        }
+
+        bar.style.width = "100%";
+        isSyncing = false;
+        setTimeout(() => wrap.classList.add("hidden"), 900);
+        await updateStatusHeader();
+        await renderQueue();
+        showToast(failCount ? `Synced ${okCount}, ${failCount} failed` : `Synced ${okCount} log(s) to Supabase`);
+      }
+
+      function blobToDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      async function fetchProjectLogsFromSupabase() {
+        if (!isEffectivelyOnline()) {
+          showToast("Device is offline. Connect to fetch remote logs.");
+          return;
+        }
+        if (!appSettings.supaUrl || !appSettings.supaKey) {
+          showToast("Configure Supabase URL & Key in Sync Setup first.");
+          return;
+        }
+        const baseUrl = appSettings.supaUrl.replace(/\/+$/, "");
+        const key = appSettings.supaKey.trim();
+        const bucket = (appSettings.supaBucket || "project-attachments").trim();
+
+        showToast("Fetching project logs from Supabase...");
+        try {
+          const res = await fetch(`${baseUrl}/rest/v1/field_survey_logs?select=*&order=occurred_at.desc&limit=200`, {
+            headers: authHeaders()
+          });
+          if (!res.ok) {
+            const errTxt = await res.text();
+            throw new Error(`HTTP ${res.status}: ${errTxt.slice(0, 120)}`);
+          }
+          const rows = await res.json();
+          let importedCount = 0;
+          let skippedPending = 0;
+
+          for (const row of rows) {
+            const existing = await idbGet("logs", row.id);
+            if (existing && (existing.syncStatus === "pending" || existing.syncStatus === "error")) {
+              skippedPending++;
+              continue;
+            }
+            const existingPhotos = (existing && existing.photos) || [];
+            const remotePhotos = Array.isArray(row.photo_urls) ? row.photo_urls : [];
+            const mergedPhotos = [];
+
+            for (const rp of remotePhotos) {
+              const cached = existingPhotos.find((ep) => ep.path === rp.path || (ep.takenAt === rp.takenAt && ep.tag === rp.tag));
+              let dataUrl = cached ? cached.dataUrl : "";
+              if (!dataUrl && rp.path) {
+                try {
+                  const pRes = await fetch(`${baseUrl}/storage/v1/object/${bucket}/${rp.path}`, {
+                    headers: authHeaders()
+                  });
+                  if (pRes.ok) {
+                    const pBlob = await pRes.blob();
+                    dataUrl = await blobToDataUrl(pBlob);
+                  }
+                } catch (_) {}
+              }
+              mergedPhotos.push({
+                id: (cached && cached.id) || uuid(),
+                name: rp.path ? rp.path.split("/").pop() : "photo.jpg",
+                path: rp.path || null,
+                dataUrl,
+                pointNum: rp.point_number || "",
+                tag: rp.tag || "Site Condition",
+                dir: rp.dir || "N",
+                lat: rp.lat != null ? rp.lat : null,
+                lng: rp.lng != null ? rp.lng : null,
+                accuracyM: rp.accuracy_m != null ? rp.accuracy_m : null,
+                takenAt: rp.takenAt || row.occurred_at
+              });
+            }
+
+            const localRecord = {
+              id: row.id,
+              projectCode: row.project_code,
+              logType: row.log_type,
+              occurredAt: row.occurred_at,
+              crewChief: row.crew_chief || "Field Crew",
+              instrument: row.instrument || "",
+              crs: row.crs || "EPSG:3419",
+              lat: row.lat,
+              lng: row.lng,
+              nad83Lat: row.nad83_lat ?? null,
+              nad83Lng: row.nad83_lng ?? null,
+              accuracyM: row.accuracy_m,
+              notes: row.notes || "",
+              details: row.details || {},
+              photos: mergedPhotos,
+              syncStatus: "synced",
+              syncError: null,
+              syncedAt: new Date().toISOString()
+            };
+            await idbPut("logs", localRecord);
+            importedCount++;
+          }
+
+          await updateStatusHeader();
+          await renderQueue();
+          if (typeof refreshMapMarkers === "function") refreshMapMarkers();
+          showToast(`Fetched ${importedCount} log(s)${skippedPending ? ` (${skippedPending} local pending kept)` : ""}`);
+        } catch (err) {
+          showToast("Fetch failed: " + (err.message || "Unknown error"));
+        }
+      }
+
+      /* ---------------- Event Wiring & Init ---------------- */
+      async function init() {
+        db = await openDB();
+
+        // Seed default projects if empty
+        const existingProjects = await idbGetAll("projects");
+        if (!existingProjects.length) {
+          for (const p of DEFAULT_PROJECTS) await idbPut("projects", p);
+        }
+
+        // Load settings
+        const savedSettings = await idbGet("settings", "main");
+        if (savedSettings) appSettings = Object.assign({}, DEFAULT_SETTINGS, savedSettings);
+        document.getElementById("cfgCrewChief").value = getEffectiveCrewChief();
+        document.getElementById("cfgAutoSync").value = appSettings.autoSync || "true";
+        document.getElementById("cfgSimulateOffline").value = appSettings.simulateOffline || "auto";
+        document.getElementById("cfgSupaUrl").value = appSettings.supaUrl || "";
+        document.getElementById("cfgSupaKey").value = appSettings.supaKey || "";
+        document.getElementById("cfgSupaBucket").value = appSettings.supaBucket || "project-attachments";
+
+        await renderProjects();
+        await updateStatusHeader();
+
+        // Live clock
+        const tickClock = () => {
+          document.getElementById("logClock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        };
+        tickClock();
+        setInterval(tickClock, 30000);
+
+        // Navigation
+        document.querySelectorAll(".nav-btn").forEach((btn) => {
+          btn.addEventListener("click", () => switchView(btn.dataset.view));
+        });
+
+        // Segmented type buttons
+        document.querySelectorAll(".seg-btn").forEach((btn) => {
+          btn.addEventListener("click", () => switchLogType(btn.dataset.type));
+        });
+
+        // GPS & Save
+        document.getElementById("btnGrabGps").addEventListener("click", grabGps);
+        refreshLoggerSession();        document.getElementById("btnAuthPill").addEventListener("click", () => {
+          document.getElementById("authErrMsg").style.display = "none";
+          document.getElementById("authModal").classList.add("show");
+        });
+        document.getElementById("btnCloseAuthTop").addEventListener("click", () => document.getElementById("authModal").classList.remove("show"));
+        document.getElementById("btnDoSignIn").addEventListener("click", async () => {
+          const email = document.getElementById("authEmail").value.trim();
+          const password = document.getElementById("authPassword").value;
+          const errEl = document.getElementById("authErrMsg");
+          errEl.style.display = "none";
+          if (!sbClient) initSupabaseAuthClient();
+          if (!sbClient) { errEl.textContent = "Configure Supabase URL & Key first."; errEl.style.display = "block"; return; }
+          const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+          if (error) { errEl.textContent = error.message; errEl.style.display = "block"; return; }
+          currentSession = data.session;
+          await refreshLoggerSession();
+          document.getElementById("authModal").classList.remove("show");
+          showToast("Signed in as " + (currentSession?.user?.email || "user"));
+          
+        });
+        document.getElementById("btnDoSignOut").addEventListener("click", async () => {
+          if (sbClient) await sbClient.auth.signOut();
+          currentSession = null;
+          await refreshLoggerSession();
+          document.getElementById("authModal").classList.remove("show");
+          showToast("Signed out.");
+        });
+        document.getElementById("projectSelect").addEventListener("change", refreshBaseSetupOptions);
+        const syncWgsToNad = () => {
+          const la = parseFloat(document.getElementById("latInput").value);
+          const ln = parseFloat(document.getElementById("lngInput").value);
+          if (Number.isFinite(la) && Number.isFinite(ln)) {
+            const n = datumTransform(la, ln, true);
+            document.getElementById("nad83LatInput").value = n.lat.toFixed(8);
+            document.getElementById("nad83LngInput").value = n.lng.toFixed(8);
+          }
+        };
+        const syncNadToWgs = () => {
+          const la = parseFloat(document.getElementById("nad83LatInput").value);
+          const ln = parseFloat(document.getElementById("nad83LngInput").value);
+          if (Number.isFinite(la) && Number.isFinite(ln)) {
+            const w = datumTransform(la, ln, false);
+            document.getElementById("latInput").value = w.lat.toFixed(6);
+            document.getElementById("lngInput").value = w.lng.toFixed(6);
+          }
+        };
+        document.getElementById("latInput").addEventListener("change", syncWgsToNad);
+        document.getElementById("lngInput").addEventListener("change", syncWgsToNad);
+        document.getElementById("nad83LatInput").addEventListener("change", syncNadToWgs);
+        document.getElementById("nad83LngInput").addEventListener("change", syncNadToWgs);
+        document.getElementById("btnSaveLog").addEventListener("click", saveFieldLog);
+
+        // Photo Upload (Uncompressed Original) + Per-Photo GPS
+        document.getElementById("photoInput").addEventListener("change", async (e) => {
+          const files = Array.from(e.target.files || []);
+          if (!files.length) return;
+          const pointNum = document.getElementById("photoPointNum").value.trim();
+          const tag = document.getElementById("photoTag").value;
+          const dir = document.getElementById("photoDir").value;
+          const photoGps = await getPhotoGpsPosition();
+          if (photoGps.lat != null && !document.getElementById("latInput").value) {
+            document.getElementById("latInput").value = photoGps.lat;
+            document.getElementById("lngInput").value = photoGps.lng;
+            document.getElementById("gpsReadout").innerHTML =
+              `<strong>GPS (WGS84):</strong> ${photoGps.lat}, ${photoGps.lng}${photoGps.accuracyM ? ` (±${photoGps.accuracyM}m)` : ""}`;
+            if (photoGps.accuracyM) document.getElementById("gpsReadout").dataset.acc = photoGps.accuracyM;
+          }
+          for (const f of files) {
+            try {
+              const dataUrl = await readOriginalImageFile(f);
+              draftPhotos.push({
+                id: uuid(),
+                name: f.name,
+                dataUrl,
+                pointNum,
+                tag,
+                dir,
+                lat: photoGps.lat,
+                lng: photoGps.lng,
+                accuracyM: photoGps.accuracyM,
+                takenAt: new Date().toISOString()
+              });
+            } catch (_) {
+              showToast("Could not process photo: " + f.name);
+            }
+          }
+          e.target.value = "";
+          renderDraftPhotos();
+        });
+
+        document.getElementById("draftPhotoGrid").addEventListener("click", (e) => {
+          const btn = e.target.closest("[data-remove-photo]");
+          if (!btn) return;
+          draftPhotos = draftPhotos.filter((p) => p.id !== btn.dataset.removePhoto);
+          renderDraftPhotos();
+        });
+
+        // Queue filters & actions
+        document.getElementById("queueFilters").addEventListener("click", (e) => {
+          const chip = e.target.closest(".chip");
+          if (!chip) return;
+          currentFilter = chip.dataset.filter;
+          document.querySelectorAll("#queueFilters .chip").forEach((c) => c.classList.remove("active"));
+          chip.classList.add("active");
+          renderQueue();
+        });
+
+        document.getElementById("btnCancelEdit").addEventListener("click", () => cancelEditMode(false));
+
+        document.getElementById("queueList").addEventListener("click", async (e) => {
+          const editBtn = e.target.closest("[data-edit-log]");
+          if (editBtn) {
+            await loadLogForEdit(editBtn.dataset.editLog);
+            return;
+          }
+          const delBtn = e.target.closest("[data-delete-log]");
+          if (delBtn) {
+            const logId = delBtn.dataset.deleteLog;
+            const logRec = await idbGet("logs", logId);
+            if (logRec && logRec.syncStatus === "synced" && appSettings.supaUrl && appSettings.supaKey && isEffectivelyOnline()) {
+              if (delBtn.dataset.armed !== "true") {
+                delBtn.dataset.armed = "true";
+                delBtn.textContent = "Tap Again to Confirm DB Delete";
+                setTimeout(() => {
+                  if (delBtn.isConnected) {
+                    delBtn.dataset.armed = "false";
+                    delBtn.textContent = "Delete (Local + DB)";
+                  }
+                }, 4000);
+                return;
+              }
+              const baseUrl = appSettings.supaUrl.replace(/\/+$/, "");
+              const key = appSettings.supaKey.trim();
+              const bucket = (appSettings.supaBucket || "project-attachments").trim();
+              try {
+                for (const p of (logRec.photos || [])) {
+                  if (p.path) {
+                    await fetch(`${baseUrl}/storage/v1/object/${bucket}/${p.path}`, {
+                      method: "DELETE",
+                      headers: authHeaders()
+                    });
+                  }
+                }
+                const res = await fetch(`${baseUrl}/rest/v1/field_survey_logs?id=eq.${logId}`, {
+                  method: "DELETE",
+                  headers: authHeaders()
+                });
+                if (!res.ok) throw new Error(`HTTP ${res.status}`);
+              } catch (err) {
+                showToast("Supabase delete failed: " + err.message);
+                return;
+              }
+            }
+            await idbDelete("logs", logId);
+            await updateStatusHeader();
+            await renderQueue();
+            showToast("Log deleted");
+            return;
+          }
+          const retryBtn = e.target.closest("[data-retry-log]");
+          if (retryBtn) {
+            await syncPendingLogs([retryBtn.dataset.retryLog]);
+            return;
+          }
+          const img = e.target.closest("[data-preview-log]");
+          if (img) {
+            const log = await idbGet("logs", img.dataset.previewLog);
+            const photo = log && log.photos && log.photos[parseInt(img.dataset.previewIdx, 10)];
+            if (photo) {
+              document.getElementById("modalImg").src = photo.dataUrl;
+              const pGps = (photo.lat != null && photo.lng != null) ? ` • ${Number(photo.lat).toFixed(5)}, ${Number(photo.lng).toFixed(5)}` : "";
+              const pPt = photo.pointNum ? `Pt ${photo.pointNum} • ` : "";
+              document.getElementById("modalCaption").textContent = `${pPt}${photo.tag} (${photo.dir}) — ${formatTime(photo.takenAt)}${pGps}`;
+              document.getElementById("photoModal").classList.add("show");
+            }
+          }
+        });
+
+        document.getElementById("btnFetchLogs").addEventListener("click", fetchProjectLogsFromSupabase);
+        document.getElementById("btnSyncNow").addEventListener("click", () => syncPendingLogs());
+        document.getElementById("statusPill").addEventListener("click", () => {
+          if (isEffectivelyOnline()) syncPendingLogs();
+          else showToast("Offline — logs are saved locally in IndexedDB");
+        });
+
+        // Add project
+        document.getElementById("btnAddProject").addEventListener("click", async () => {
+          const code = document.getElementById("newProjCode").value.trim().toUpperCase();
+          const county = document.getElementById("newProjCounty").value.trim();
+          const desc = document.getElementById("newProjDesc").value.trim();
+          if (!code || !desc) { showToast("Enter a project code and description."); return; }
+          await idbPut("projects", { code, county: county || "Kansas", desc, status: "active" });
+          document.getElementById("newProjCode").value = "";
+          document.getElementById("newProjCounty").value = "";
+          document.getElementById("newProjDesc").value = "";
+          await renderProjects();
+          showToast(`Project ${code} cached offline`);
+        });
+
+        // Export backup JSON
+        document.getElementById("btnExportJson").addEventListener("click", async () => {
+          const logs = await idbGetAll("logs");
+          const projects = await idbGetAll("projects");
+          const blob = new Blob([JSON.stringify({ exportedAt: new Date().toISOString(), projects, logs }, null, 2)], { type: "application/json" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `penco_field_backup_${new Date().toISOString().slice(0, 10)}.json`;
+          a.click();
+          URL.revokeObjectURL(url);
+          showToast("Offline backup JSON downloaded");
+        });
+
+        // Settings save & test
+        document.getElementById("btnSaveSettings").addEventListener("click", async () => {
+          appSettings = {
+            id: "main",
+            crewChief: document.getElementById("cfgCrewChief").value.trim() || (currentSession && currentSession.user && currentSession.user.email) || "",
+            autoSync: document.getElementById("cfgAutoSync").value,
+            simulateOffline: document.getElementById("cfgSimulateOffline").value,
+            supaUrl: document.getElementById("cfgSupaUrl").value.trim(),
+            supaKey: document.getElementById("cfgSupaKey").value.trim(),
+            supaBucket: document.getElementById("cfgSupaBucket").value.trim() || "project-attachments"
+          };
+          await idbPut("settings", appSettings);
+          await updateStatusHeader();
+          showToast("Settings saved locally");
+        });
+
+        document.getElementById("btnTestConn").addEventListener("click", async () => {
+          const url = document.getElementById("cfgSupaUrl").value.trim().replace(/\/+$/, "");
+          const key = document.getElementById("cfgSupaKey").value.trim();
+          if (!isEffectivelyOnline()) { showToast("Switch off Force Offline to test."); return; }
+          if (!url || !key) { showToast("Enter Supabase URL and Anon Key."); return; }
+          if (!currentSession || !currentSession.access_token) {
+            document.getElementById("authModal").classList.add("show");
+            showToast("Please sign in with your Penco account first, then test connection.");
+            return;
+          }
+          try {
+            const res = await fetch(`${url}/rest/v1/field_survey_logs?select=id&limit=1`, {
+              headers: authHeaders({ "apikey": key })
+            });
+            if (res.ok) showToast("Supabase connection verified!");
+            else if (res.status === 401) {
+              document.getElementById("authModal").classList.add("show");
+              showToast("HTTP 401 — Please sign in with your Penco account.");
+            } else if (res.status === 403) {
+              showToast("HTTP 403 — Missing SELECT grant or RLS permission. Run the SQL Setup.");
+            } else {
+              showToast(`Connected, HTTP ${res.status} — check SQL schema/RLS`);
+            }
+          } catch (err) {
+            showToast("Connection failed: " + err.message);
+          }
+        });
+
+        // Modals
+        document.getElementById("btnOpenSql").addEventListener("click", () => {
+          document.getElementById("sqlModal").classList.add("show");
+        });
+        document.getElementById("btnCloseSql").addEventListener("click", () => {
+          document.getElementById("sqlModal").classList.remove("show");
+        });
+        document.getElementById("btnCloseSqlBottom").addEventListener("click", () => {
+          document.getElementById("sqlModal").classList.remove("show");
+        });
+        document.getElementById("btnCopySql").addEventListener("click", async () => {
+          const text = document.getElementById("sqlCode").textContent;
+          try {
+            await navigator.clipboard.writeText(text);
+          } catch (_) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            ta.remove();
+          }
+          showToast("SQL schema copied to clipboard");
+        });
+        document.getElementById("btnClosePhotoModal").addEventListener("click", () => {
+          document.getElementById("photoModal").classList.remove("show");
+        });
+
+        // Online/Offline listeners for automatic sync on cell return
+        window.addEventListener("online", async () => {
+          await updateStatusHeader();
+          if (appSettings.autoSync === "true" && appSettings.supaUrl && appSettings.supaKey) {
+            showToast("Cell service returned — syncing queued logs...");
+            await syncPendingLogs();
+          }
+        });
+        window.addEventListener("offline", async () => {
+          await updateStatusHeader();
+          showToast("Offline mode active — logs will queue locally");
+        });
+
+        // Map layer toggles & controls
+        document.getElementById("toggleAerial").addEventListener("change", (e) => {
+          if (!leafletMap || !aerialLayer) return;
+          if (e.target.checked) aerialLayer.addTo(leafletMap);
+          else leafletMap.removeLayer(aerialLayer);
+        });
+        document.getElementById("toggleCounty").addEventListener("change", (e) => {
+          if (!leafletMap || !countyLayer) return;
+          if (e.target.checked) {
+            countyLayer.addTo(leafletMap);
+            refreshCounties();
+          } else {
+            leafletMap.removeLayer(countyLayer);
+          }
+        });
+        document.getElementById("toggleTownship").addEventListener("change", (e) => {
+          if (!leafletMap || !townshipLayer) return;
+          if (e.target.checked) {
+            townshipLayer.addTo(leafletMap);
+            refreshTownships();
+          } else {
+            leafletMap.removeLayer(townshipLayer);
+          }
+        });
+        document.getElementById("togglePlss").addEventListener("change", (e) => {
+          if (!leafletMap || !sectionLayer) return;
+          if (e.target.checked) {
+            sectionLayer.addTo(leafletMap);
+            refreshSections();
+          } else {
+            leafletMap.removeLayer(sectionLayer);
+          }
+        });
+        document.getElementById("projectList").addEventListener("click", async (e) => {
+          const btn = e.target.closest("[data-toggle-proj-status]");
+          if (!btn) return;
+          const proj = await idbGet("projects", btn.dataset.toggleProjStatus);
+          if (!proj) return;
+          proj.status = (proj.status || "active") === "closed" ? "active" : "closed";
+          await idbPut("projects", proj);
+          await renderProjects();
+          if (leafletMap) refreshMapMarkers(true);
+          showToast(`${proj.code} marked ${proj.status}`);
+        });
+        document.getElementById("mapStatusFilter").addEventListener("change", async () => {
+          await renderProjects();
+          await refreshMapMarkers(true);
+        });
+        document.getElementById("mapProjectFilter").addEventListener("change", () => refreshMapMarkers(true));
+        document.getElementById("btnFitMapPins").addEventListener("click", () => refreshMapMarkers(true));
+        document.getElementById("btnCenterMe").addEventListener("click", () => {
+          if (!navigator.geolocation || !leafletMap) return;
+          navigator.geolocation.getCurrentPosition(
+            (pos) => leafletMap.setView([pos.coords.latitude, pos.coords.longitude], 16),
+            () => showToast("GPS unavailable")
+          );
+        });
+      }
+
+      window.addEventListener("DOMContentLoaded", init);
+
+      if ("serviceWorker" in navigator) {
+        window.addEventListener("load", () => {
+          navigator.serviceWorker.register("./sw.js").catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
