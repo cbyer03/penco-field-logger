@@ -1725,13 +1725,44 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
       let sbClient = null;
       let currentSession = null;
 
+      let sbAuthBound = false;
       function initSupabaseAuthClient() {
         if (!appSettings.supaUrl || !appSettings.supaKey || typeof window.supabase === "undefined") {
           sbClient = null;
           return null;
         }
         sbClient = window.supabase.createClient(appSettings.supaUrl, appSettings.supaKey);
+        if (!sbAuthBound && sbClient && sbClient.auth && typeof sbClient.auth.onAuthStateChange === "function") {
+          sbAuthBound = true;
+          sbClient.auth.onAuthStateChange((_evt, session) => {
+            currentSession = session || null;
+            updateAuthUi();
+          });
+        }
         return sbClient;
+      }
+
+      async function ensureFreshSession() {
+        if (!sbClient) initSupabaseAuthClient();
+        if (!sbClient) return null;
+        try {
+          const { data } = await sbClient.auth.getSession();
+          let sess = (data && data.session) ? data.session : null;
+          if (sess && sess.expires_at) {
+            const secsLeft = sess.expires_at - Math.floor(Date.now() / 1000);
+            if (secsLeft < 120) {
+              const refreshed = await sbClient.auth.refreshSession();
+              if (refreshed && refreshed.data && refreshed.data.session) {
+                sess = refreshed.data.session;
+              }
+            }
+          }
+          currentSession = sess;
+          updateAuthUi();
+          return currentSession;
+        } catch (_) {
+          return currentSession;
+        }
       }
 
       function updateAuthUi() {
@@ -2660,7 +2691,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         }
         let finalOccurredAt = editingOccurredAt || new Date().toISOString();
         if (pickedDate) {
-          const baseYmd = finalOccurredAt.slice(0, 10);
+          const baseYmd = editingOccurredAt ? editingOccurredAt.slice(0, 10) : localTodayYmd();
           if (pickedDate !== baseYmd) {
             finalOccurredAt = new Date(pickedDate + "T12:00:00Z").toISOString();
           }
@@ -2784,6 +2815,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
 
       /* ---------------- Supabase Sync Engine ---------------- */
       async function syncSingleLog(log) {
+        await ensureFreshSession();
         const baseUrl = appSettings.supaUrl.replace(/\/+$/, "");
         const key = appSettings.supaKey.trim();
         const bucket = (appSettings.supaBucket || "project-attachments").trim();
@@ -2902,6 +2934,12 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         }
         if (!appSettings.supaUrl || !appSettings.supaKey) {
           showToast("Configure Supabase URL & Key in Sync Setup first.");
+          return;
+        }
+        await ensureFreshSession();
+        if (!currentSession || !currentSession.access_token) {
+          document.getElementById("authModal").classList.add("show");
+          showToast("Session expired — please sign in again to sync.");
           return;
         }
 
@@ -3064,6 +3102,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
           if (showToastMsg) showToast("Offline — using cached projects.");
           return;
         }
+        await ensureFreshSession();
         if (!currentSession || !currentSession.access_token) {
           if (showToastMsg) {
             document.getElementById("authModal").classList.add("show");
@@ -3120,6 +3159,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         // Load settings
         const savedSettings = await idbGet("settings", "main");
         if (savedSettings) appSettings = Object.assign({}, DEFAULT_SETTINGS, savedSettings);
+        document.getElementById("logDateInput").value = localTodayYmd();
         document.getElementById("cfgCrewChief").value = getEffectiveCrewChief();
         document.getElementById("cfgAutoSync").value = appSettings.autoSync || "true";
         document.getElementById("cfgSimulateOffline").value = appSettings.simulateOffline || "auto";
@@ -3387,6 +3427,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
           const key = document.getElementById("cfgSupaKey").value.trim();
           if (!isEffectivelyOnline()) { showToast("Switch off Force Offline to test."); return; }
           if (!url || !key) { showToast("Enter Supabase URL and Anon Key."); return; }
+          await ensureFreshSession();
           if (!currentSession || !currentSession.access_token) {
             document.getElementById("authModal").classList.add("show");
             showToast("Please sign in with your Penco account first, then test connection.");
