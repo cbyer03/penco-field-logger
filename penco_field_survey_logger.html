@@ -175,7 +175,13 @@
     }
 
     @media (min-width: 520px) {
-      .seg-grid { grid-template-columns: repeat(5, 1fr); }
+      .seg-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    .seg-btn[data-type="setup"] {
+      grid-column: 1 / -1;
+      flex-direction: row;
+      gap: 8px;
     }
 
     .seg-btn {
@@ -699,6 +705,36 @@
     }
 
     .hidden { display: none !important; }
+
+    /* Project Chart Style Auth Screen */
+    #authModal.modal-backdrop {
+      background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #0f4c81 100%);
+      padding: 24px;
+      z-index: 3500;
+    }
+    #authModal .auth-card {
+      width: 100%;
+      max-width: 420px;
+      background: #ffffff;
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .auth-brand { font-size: 20px; font-weight: 800; color: var(--navy); letter-spacing: -0.01em; }
+    .auth-sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+    .auth-error {
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      color: #9f1239;
+      display: none;
+    }
   </style>
 </head>
 <body>
@@ -735,15 +771,13 @@
             <span id="logClock" style="font-size:12px;color:var(--muted);font-weight:600;"></span>
           </div>
 
-          <div class="row-2 field">
-            <div>
-              <label for="projectSelect">Active Survey Project</label>
-              <select id="projectSelect"></select>
-            </div>
-            <div>
-              <label for="logDateInput">Survey / Record Date (YYYY-MM-DD)</label>
-              <input type="text" id="logDateInput" placeholder="YYYY-MM-DD" maxlength="10" inputmode="numeric" />
-            </div>
+          <div class="field">
+            <label for="projectSelect">Active Survey Project</label>
+            <select id="projectSelect" style="width:100%;"></select>
+          </div>
+          <div class="field">
+            <label for="logDateInput">Survey / Record Date (YYYY-MM-DD)</label>
+            <input type="text" id="logDateInput" placeholder="YYYY-MM-DD" maxlength="10" inputmode="numeric" />
           </div>
 
           <div class="seg-grid" role="tablist" aria-label="Log Type">
@@ -778,50 +812,58 @@
               Grab GPS
             </button>
           </div>
-          <div class="row-2" style="margin-bottom: 12px;">
-            <div>
-              <label for="latInput">Latitude (EPSG:4326)</label>
-              <input type="number" step="0.000001" id="latInput" placeholder="38.879180" />
+          <details id="coordDataDetails" style="margin-top:8px;border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:#f8fafc;">
+            <summary style="cursor:pointer;font-size:12.5px;font-weight:700;color:var(--navy);display:flex;align-items:center;justify-content:space-between;">
+              <span>Coordinate Data (WGS84 / NAD83 / Base Setup)</span>
+              <span style="font-size:11px;color:var(--muted);font-weight:600;">Tap to expand</span>
+            </summary>
+            <div style="margin-top:10px;">
+              <div class="row-2" style="margin-bottom: 12px;">
+                <div>
+                  <label for="latInput">Latitude (EPSG:4326)</label>
+                  <input type="number" step="0.000001" id="latInput" placeholder="38.879180" />
+                </div>
+                <div>
+                  <label for="lngInput">Longitude (EPSG:4326)</label>
+                  <input type="number" step="0.000001" id="lngInput" placeholder="-99.326770" />
+                </div>
+              </div>
+              <div class="row-2" style="margin-bottom: 12px;">
+                <div>
+                  <label for="nad83LatInput">NAD83(2011) Lat (EPSG:6318, Survey)</label>
+                  <input type="number" step="0.00000001" id="nad83LatInput" placeholder="Optional OPUS / RTK Lat" />
+                </div>
+                <div>
+                  <label for="nad83LngInput">NAD83(2011) Lng (EPSG:6318, Survey)</label>
+                  <input type="number" step="0.00000001" id="nad83LngInput" placeholder="Optional OPUS / RTK Lng" />
+                </div>
+              </div>
+              <div class="row-2" style="margin-bottom: 12px;">
+                <div>
+                  <label for="coordStatus">Coordinate Status</label>
+                  <select id="coordStatus">
+                    <option value="Raw">Raw Coordinates (Field / RTK)</option>
+                    <option value="Adjusted">Adjusted Coordinates (LS / Network)</option>
+                    <option value="OPUS / Static">OPUS / Static Solution</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="gpsRawLogFile">GPS Raw Log File</label>
+                  <input type="text" id="gpsRawLogFile" placeholder="e.g. SO26045_1214.rw5 / .26o" />
+                </div>
+              </div>
+              <div class="field" style="margin-bottom: 0;">
+                <label for="baseSetupRef">Base / Setup Observed From</label>
+                <input type="text" id="baseSetupRef" list="baseSetupOptions" placeholder="e.g. BASE-100, OPUS-BM2, or Occ 101 / BS 102" />
+                <datalist id="baseSetupOptions"></datalist>
+              </div>
             </div>
-            <div>
-              <label for="lngInput">Longitude (EPSG:4326)</label>
-              <input type="number" step="0.000001" id="lngInput" placeholder="-99.326770" />
-            </div>
-          </div>
-          <div class="row-2" style="margin-bottom: 12px;">
-            <div>
-              <label for="nad83LatInput">NAD83(2011) Lat (EPSG:6318, Survey)</label>
-              <input type="number" step="0.00000001" id="nad83LatInput" placeholder="Optional OPUS / RTK Lat" />
-            </div>
-            <div>
-              <label for="nad83LngInput">NAD83(2011) Lng (EPSG:6318, Survey)</label>
-              <input type="number" step="0.00000001" id="nad83LngInput" placeholder="Optional OPUS / RTK Lng" />
-            </div>
-          </div>
-          <div class="row-2" style="margin-bottom: 12px;">
-            <div>
-              <label for="coordStatus">Coordinate Status</label>
-              <select id="coordStatus">
-                <option value="Raw">Raw Coordinates (Field / RTK)</option>
-                <option value="Adjusted">Adjusted Coordinates (LS / Network)</option>
-                <option value="OPUS / Static">OPUS / Static Solution</option>
-              </select>
-            </div>
-            <div>
-              <label for="gpsRawLogFile">GPS Raw Log File</label>
-              <input type="text" id="gpsRawLogFile" placeholder="e.g. SO26045_1214.rw5 / .26o" />
-            </div>
-          </div>
-          <div class="field" style="margin-bottom: 0;">
-            <label for="baseSetupRef">Base / Setup Observed From</label>
-            <input type="text" id="baseSetupRef" list="baseSetupOptions" placeholder="e.g. BASE-100, OPUS-BM2, or Occ 101 / BS 102" />
-            <datalist id="baseSetupOptions"></datalist>
-          </div>
+          </details>
         </div>
 
         <!-- Dynamic Type-Specific Card: Setup / Notes -->
         <div id="panel-setup" class="card">
-          <div class="card-title">2. Instrument Setup &amp; Fieldnotes</div>
+          <div class="card-title">2. Instrument Setup</div>
           <div class="row-2 field">
             <div>
               <label for="setupMethod">Survey Method</label>
@@ -873,7 +915,7 @@
               <input type="text" id="occPt" placeholder="e.g. CP-101" />
             </div>
             <div>
-              <label for="bsPt">Backsight / Check</label>
+              <label for="bsPt">BS / CHECK</label>
               <input type="text" id="bsPt" placeholder="e.g. CP-102" />
             </div>
             <div>
@@ -963,7 +1005,7 @@
           </div>
           <div class="row-2 field">
             <div>
-              <label for="monType">Monument Material &amp; Cap</label>
+              <label for="monType">Monument</label>
               <input type="text" id="monType" placeholder='e.g. 5/8" rebar w/ Penco alum cap' />
             </div>
             <div>
@@ -974,6 +1016,10 @@
           <div class="field">
             <label for="monTies">Reference Ties / Accessories</label>
             <input type="text" id="monTies" placeholder="e.g. Power pole N42°E 48.2', fence cor S15°W 33.1'" />
+          </div>
+          <div class="row-2" style="margin-top:8px;">
+            <button type="button" id="btnFormClosestCorner" class="btn btn-outline btn-sm" style="border-color:#0284c7;color:#0369a1;">Est. Closest Corner (BLM)</button>
+            <button type="button" id="btnFormAllCorners" class="btn btn-outline btn-sm" style="border-color:#7c3aed;color:#6d28d9;">Show All Section Corners</button>
           </div>
         </div>
 
@@ -998,11 +1044,11 @@
           </div>
           <div class="row-2 field">
             <div>
-              <label for="propMonType">Monument Material &amp; Cap</label>
+              <label for="propMonType">Monument</label>
               <input type="text" id="propMonType" placeholder='e.g. 1/2" rebar w/ Penco cap' />
             </div>
             <div>
-              <label for="propCondition">Condition / Depth / Offset</label>
+              <label for="propCondition">Condition / Depth</label>
               <input type="text" id="propCondition" placeholder="e.g. Flush, 0.2' N of fence cor" />
             </div>
           </div>
@@ -1105,11 +1151,19 @@
           </div>
 
           <div class="field">
-            <label class="photo-drop" for="photoInput">
-              <input type="file" id="photoInput" accept="image/*" capture="environment" multiple style="display:none;" />
-              <div style="font-weight:700;color:var(--navy);margin-bottom:2px;">Tap to Take Photo or Attach from Gallery</div>
-              <div style="font-size:12px;color:var(--muted);">Stored at full original resolution in IndexedDB until sync</div>
-            </label>
+            <div class="row-2">
+              <label class="photo-drop" for="photoDocInput" style="margin:0;">
+                <input type="file" id="photoDocInput" accept="image/*,.pdf,application/pdf" multiple style="display:none;" />
+                <div style="font-weight:700;color:var(--navy);margin-bottom:2px;">Attach Document / Photo</div>
+                <div style="font-size:11.5px;color:var(--muted);">PDFs, scans, or gallery</div>
+              </label>
+              <label class="photo-drop" for="photoCameraInput" style="margin:0;">
+                <input type="file" id="photoCameraInput" accept="image/*" capture="environment" style="display:none;" />
+                <div style="font-weight:700;color:var(--navy);margin-bottom:2px;">Take Photo</div>
+                <div style="font-size:11.5px;color:var(--muted);">Open camera (full-res)</div>
+              </label>
+            </div>
+            <div style="font-size:11.5px;color:var(--muted);margin-top:5px;">Stored at full original resolution in IndexedDB until sync</div>
             <div id="draftPhotoGrid" class="photo-grid"></div>
           </div>
 
@@ -1177,8 +1231,14 @@
         <div class="card">
           <div class="card-title">
             <span>Photo &amp; Survey Map</span>
-            <div style="display:flex;gap:6px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
               <button type="button" id="btnCenterMe" class="btn btn-outline btn-sm">My GPS</button>
+              <button type="button" id="btnZoomToMe" class="btn btn-outline btn-sm">Zoom to Me</button>
+              <button type="button" id="btnClosestCorner" class="btn btn-outline btn-sm" style="border-color:#0284c7;color:#0369a1;">Est. Closest Corner</button>
+              <button type="button" id="btnShowSectionCorners" class="btn btn-outline btn-sm" style="border-color:#7c3aed;color:#6d28d9;">Est. All Corners</button>
+              <button type="button" id="btnClearEstCorners" class="btn btn-outline btn-sm hidden">Clear Est.</button>
+              <button type="button" id="btnPullMapArea" class="btn btn-outline btn-sm" title="Fetch pins in current map view (metadata only, saves cell data)">Pull Area Pins</button>
+              <button type="button" id="btnCacheMapOffline" class="btn btn-green btn-sm" title="Download pins &amp; photos in current map view for offline use">Cache Area Offline</button>
               <button type="button" id="btnFitMapPins" class="btn btn-primary btn-sm">Fit Pins</button>
             </div>
           </div>
@@ -1199,6 +1259,16 @@
               </select>
             </div>
           </div>
+          <div class="field">
+            <label for="mapTypeFilter">Monument / Pin Type</label>
+            <select id="mapTypeFilter">
+              <option value="all">All Types</option>
+              <option value="all_section">All Section Corners</option>
+              <option value="all_property">All Property Corners</option>
+              <option value="control_bm">Control / Benchmarks</option>
+              <option value="other">Site &amp; Setup Photos</option>
+            </select>
+          </div>
 
           <div class="layer-toggles" aria-label="Map Layers">
             <label class="layer-toggle">
@@ -1216,6 +1286,10 @@
             <label class="layer-toggle">
               <input type="checkbox" id="togglePlss" checked />
               Sections (zoom 11+)
+            </label>
+            <label class="layer-toggle">
+              <input type="checkbox" id="toggleEst16th" />
+              Include 1/16 Corners
             </label>
           </div>
 
@@ -1236,6 +1310,10 @@
             <span class="legend-item">
               <svg width="16" height="16" viewBox="0 0 24 24"><path d="M5,5 L19,19 M19,5 L5,19" stroke="#ffffff" stroke-width="5" stroke-linecap="round"/><path d="M5,5 L19,19 M19,5 L5,19" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/></svg>
               Searched / Not Found
+            </span>
+            <span class="legend-item">
+              <svg width="16" height="16" viewBox="0 0 24 24"><polygon points="12,3 21,12 12,21 3,12" fill="#111827" stroke="#ffffff" stroke-width="2"/></svg>
+              Historical / Calc.
             </span>
           </div>
           <p id="mapPinCount" style="font-size:12px;color:var(--muted);margin:8px 0 0;"></p>
@@ -1388,7 +1466,7 @@ $$;
 create table if not exists public.survey_corners (
   id uuid primary key default gen_random_uuid(),
   corner_key text unique,
-  corner_type text not null check (corner_type in ('section_corner','property_corner')),
+  corner_type text not null check (corner_type in ('section_corner','property_corner','control_bm')),
   corner_name text not null,
   plss_sec int,
   plss_twp text,
@@ -1675,26 +1753,26 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
 
   <!-- Penco Supabase Sign-In Modal (shares session with Project Chart) -->
   <div id="authModal" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal" style="max-width:400px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <h2 style="margin:0;font-size:16px;color:var(--navy);">Penco Supabase Sign In</h2>
-        <button type="button" id="btnCloseAuthTop" class="btn btn-outline btn-sm">Close</button>
+    <div class="auth-card">
+      <div>
+        <div class="auth-brand">Survey Monument Field Logger</div>
+        <div class="auth-sub">Penco Engineering — Kansas Surveying &amp; Civil Engineering</div>
       </div>
-      <p style="font-size:12px;color:var(--muted);margin-top:0;">
-        Sign in with your Penco Project System email &amp; password (shares session with your Project Chart).
-      </p>
-      <div style="margin-bottom:10px;">
-        <label for="authEmail">Email</label>
-        <input type="email" id="authEmail" placeholder="name@pencoengineering.com" autocomplete="email" />
-      </div>
-      <div style="margin-bottom:12px;">
-        <label for="authPassword">Password</label>
-        <input type="password" id="authPassword" placeholder="Password" autocomplete="current-password" />
-      </div>
-      <div id="authErrMsg" style="font-size:12px;color:#b91c1c;font-weight:600;margin-bottom:8px;display:none;"></div>
-      <div class="row-2">
-        <button type="button" id="btnDoSignIn" class="btn btn-primary">Sign In</button>
-        <button type="button" id="btnDoSignOut" class="btn btn-outline" style="display:none;">Sign Out</button>
+      <div id="authErrMsg" class="auth-error"></div>
+      <form onsubmit="event.preventDefault(); document.getElementById('btnDoSignIn').click();" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label for="authEmail">Work Email</label>
+          <input type="email" id="authEmail" required autocomplete="email" placeholder="name@penco.com" />
+        </div>
+        <div>
+          <label for="authPassword">Password</label>
+          <input type="password" id="authPassword" required autocomplete="current-password" placeholder="••••••••" />
+        </div>
+        <button type="submit" id="btnDoSignIn" class="btn btn-primary" style="width:100%;padding:10px;font-size:14px;">Sign In</button>
+      </form>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px;">
+        <button type="button" id="btnDoSignOut" class="btn btn-outline btn-sm" style="display:none;">Sign Out</button>
+        <button type="button" id="btnCloseAuthTop" class="btn btn-outline btn-sm" style="margin-left:auto;">Continue Offline</button>
       </div>
     </div>
   </div>
@@ -2047,7 +2125,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
             : "No GPS";
           return `
             <div class="photo-item">
-              <img src="${p.dataUrl}" alt="${escapeHtml(p.tag)}" />
+              ${(p.dataUrl && p.dataUrl.startsWith("data:image/")) ? `<img src="${p.dataUrl}" alt="${escapeHtml(p.tag)}" />` : `<div style="height:105px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#e2e8f0;color:#1b365d;font-weight:800;font-size:12px;padding:6px;text-align:center;"><div>PDF / DOC</div><div style="font-size:10px;font-weight:600;color:#475569;word-break:break-all;margin-top:3px;">${escapeHtml(p.name || "Attachment")}</div></div>`}
               <div class="photo-meta">${p.pointNum ? `Pt ${escapeHtml(p.pointNum)} • ` : ""}${escapeHtml(p.tag)} (${escapeHtml(p.dir)})</div>
               <div class="photo-meta" style="color:var(--navy);font-weight:600;">${gpsText}</div>
               <button type="button" class="photo-remove" data-remove-photo="${p.id}" aria-label="Remove photo">&times;</button>
@@ -2250,6 +2328,252 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
       let sectionLayer = null;
       let markerGroup = null;
 
+      let userLocMarker = null;
+      let userLocCircle = null;
+      let userLocWatchId = null;
+      let estCornerLayer = null;
+
+      function updateUserLocationOnMap(lat, lng, acc, zoomTo) {
+        if (!leafletMap) return;
+        if (!userLocCircle) {
+          userLocCircle = L.circle([lat, lng], {
+            radius: Math.max(acc || 10, 5),
+            color: "#2563eb",
+            weight: 1,
+            fillColor: "#3b82f6",
+            fillOpacity: 0.14
+          }).addTo(leafletMap);
+        } else {
+          userLocCircle.setLatLng([lat, lng]);
+          if (acc) userLocCircle.setRadius(Math.max(acc, 5));
+        }
+        if (!userLocMarker) {
+          userLocMarker = L.circleMarker([lat, lng], {
+            radius: 7,
+            color: "#ffffff",
+            weight: 2.5,
+            fillColor: "#2563eb",
+            fillOpacity: 1
+          }).bindPopup("Your Current Location").addTo(leafletMap);
+        } else {
+          userLocMarker.setLatLng([lat, lng]);
+        }
+        userLocMarker.setPopupContent(`<strong>Current Location</strong><br/>${lat.toFixed(6)}, ${lng.toFixed(6)}${acc ? `<br/>±${Math.round(acc)} m` : ""}`);
+        if (zoomTo) leafletMap.setView([lat, lng], Math.max(leafletMap.getZoom() || 14, 17));
+      }
+
+
+      /* ---------------- BLM PLSS Corner Estimator (Search Only) ---------------- */
+      const PLSS_GRID_CORNERS = [
+        { u: 0.00, v: 0.00, pos: "NW Corner", primary: true },
+        { u: 0.25, v: 0.00, pos: "W 1/16 Corner (N Line)", primary: false },
+        { u: 0.50, v: 0.00, pos: "N 1/4 Corner", primary: true },
+        { u: 0.75, v: 0.00, pos: "E 1/16 Corner (N Line)", primary: false },
+        { u: 1.00, v: 0.00, pos: "NE Corner", primary: true },
+        { u: 0.00, v: 0.25, pos: "N 1/16 Corner (W Line)", primary: false },
+        { u: 0.25, v: 0.25, pos: "NW 1/16 Corner", primary: false },
+        { u: 0.50, v: 0.25, pos: "C-N 1/16 Corner", primary: false },
+        { u: 0.75, v: 0.25, pos: "NE 1/16 Corner", primary: false },
+        { u: 1.00, v: 0.25, pos: "N 1/16 Corner (E Line)", primary: false },
+        { u: 0.00, v: 0.50, pos: "W 1/4 Corner", primary: true },
+        { u: 0.25, v: 0.50, pos: "C-W 1/16 Corner", primary: false },
+        { u: 0.50, v: 0.50, pos: "Center 1/4 Corner", primary: true },
+        { u: 0.75, v: 0.50, pos: "C-E 1/16 Corner", primary: false },
+        { u: 1.00, v: 0.50, pos: "E 1/4 Corner", primary: true },
+        { u: 0.00, v: 0.75, pos: "S 1/16 Corner (W Line)", primary: false },
+        { u: 0.25, v: 0.75, pos: "SW 1/16 Corner", primary: false },
+        { u: 0.50, v: 0.75, pos: "C-S 1/16 Corner", primary: false },
+        { u: 0.75, v: 0.75, pos: "SE 1/16 Corner", primary: false },
+        { u: 1.00, v: 0.75, pos: "S 1/16 Corner (E Line)", primary: false },
+        { u: 0.00, v: 1.00, pos: "SW Corner", primary: true },
+        { u: 0.25, v: 1.00, pos: "W 1/16 Corner (S Line)", primary: false },
+        { u: 0.50, v: 1.00, pos: "S 1/4 Corner", primary: true },
+        { u: 0.75, v: 1.00, pos: "E 1/16 Corner (S Line)", primary: false },
+        { u: 1.00, v: 1.00, pos: "SE Corner", primary: true }
+      ];
+
+      function parsePlssidLabel(plssid) {
+        const m = String(plssid || "").match(/^[A-Z]{2}\d{2}(\d{3})\d([NS])(\d{3})\d([EW])/);
+        if (!m) return { twp: "", rng: "" };
+        return {
+          twp: `T${parseInt(m[1], 10)}${m[2]}`,
+          rng: `R${parseInt(m[3], 10)}${m[4]}`
+        };
+      }
+
+      function computeSectionCornersFromPolygon(feat) {
+        const geom = feat && feat.geometry;
+        if (!geom || !geom.coordinates) return [];
+        const ring = geom.type === "MultiPolygon" ? geom.coordinates[0][0] : geom.coordinates[0];
+        if (!Array.isArray(ring) || ring.length < 4) return [];
+
+        let nw = ring[0], ne = ring[0], sw = ring[0], se = ring[0];
+        let maxNW = -Infinity, maxNE = -Infinity, minSW = Infinity, minSE = Infinity;
+        for (const pt of ring) {
+          const lng = pt[0], lat = pt[1];
+          if (lat - lng > maxNW) { maxNW = lat - lng; nw = pt; }
+          if (lat + lng > maxNE) { maxNE = lat + lng; ne = pt; }
+          if (lat + lng < minSW) { minSW = lat + lng; sw = pt; }
+          if (lat - lng < minSE) { minSE = lat - lng; se = pt; }
+        }
+
+        const p = feat.properties || {};
+        const sec = String(p.FRSTDIVNO || p.FRSTDIVLAB || "").replace(/^0+/, "");
+        const tr = parsePlssidLabel(p.PLSSID);
+
+        const include16th = Boolean(document.getElementById("toggleEst16th")?.checked);
+        const grid = include16th ? PLSS_GRID_CORNERS : PLSS_GRID_CORNERS.filter((c) => c.primary);
+        return grid.map((c) => {
+          const u = c.u, v = c.v;
+          const lng = (1 - u) * (1 - v) * nw[0] + u * (1 - v) * ne[0] + (1 - u) * v * sw[0] + u * v * se[0];
+          const lat = (1 - u) * (1 - v) * nw[1] + u * (1 - v) * ne[1] + (1 - u) * v * sw[1] + u * v * se[1];
+          return { sec, twp: tr.twp, rng: tr.rng, pos: c.pos, primary: c.primary, lat, lng };
+        });
+      }
+
+      function distAndBearingFt(lat1, lng1, lat2, lng2) {
+        const dN = (lat2 - lat1) * 364000;
+        const dE = (lng2 - lng1) * 364000 * Math.cos(lat1 * Math.PI / 180);
+        const distFt = Math.hypot(dN, dE);
+        const ns = dN >= 0 ? "N" : "S";
+        const ew = dE >= 0 ? "E" : "W";
+        const deg = Math.round(Math.atan2(Math.abs(dE), Math.abs(dN)) * 180 / Math.PI);
+        return { distFt: Math.round(distFt), bearing: `${ns}${deg}°${ew}` };
+      }
+
+      function applyEstimatedCornerToForm(c) {
+        switchView("view-log");
+        switchLogType("section_corner");
+        if (c.sec) document.getElementById("plssSec").value = c.sec;
+        if (c.twp) document.getElementById("plssTwp").value = c.twp;
+        if (c.rng) document.getElementById("plssRng").value = c.rng;
+        if (c.pos) document.getElementById("cornerPos").value = c.pos;
+        document.getElementById("latInput").value = c.lat.toFixed(6);
+        document.getElementById("lngInput").value = c.lng.toFixed(6);
+        syncWgsToNad();
+        document.getElementById("gpsReadout").innerHTML = `<strong>Est. Corner (BLM Search):</strong> ${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}`;
+        showToast(`Loaded estimated ${c.pos} (Sec ${c.sec} ${c.twp} ${c.rng})`);
+      }
+
+      async function fetchBlmSectionAtPoint(lat, lng) {
+        const url = `https://gis.blm.gov/arcgis/rest/services/Cadastral/BLM_Natl_PLSS_CadNSDI/MapServer/2/query?where=1%3D1&geometry=${lng},${lat}&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FRSTDIVNO,FRSTDIVLAB,PLSSID&outSR=4326&f=geojson`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`BLM HTTP ${res.status}`);
+        const gj = await res.json();
+        return (gj && gj.features && gj.features[0]) ? gj.features[0] : null;
+      }
+
+      function renderEstimatedCornerPin(c, refLat, refLng, highlight) {
+        const marker = L.circleMarker([c.lat, c.lng], {
+          radius: highlight ? 9 : (c.primary ? 7 : 5),
+          color: highlight ? "#0284c7" : "#7c3aed",
+          weight: highlight ? 3 : 2,
+          dashArray: "3,3",
+          fillColor: highlight ? "#38bdf8" : "#c4b5fd",
+          fillOpacity: 0.9
+        }).addTo(estCornerLayer);
+
+        if (c.primary || highlight) {
+          marker.bindTooltip(escapeHtml(c.pos.replace(" Corner", "")), {
+            permanent: true,
+            direction: "top",
+            offset: [0, -6],
+            className: "plss-sec-label"
+          });
+        }
+
+        const db = (refLat != null && refLng != null) ? distAndBearingFt(refLat, refLng, c.lat, c.lng) : null;
+        const wrap = document.createElement("div");
+        wrap.style.fontFamily = "system-ui, sans-serif";
+        wrap.innerHTML = `
+          <div style="font-weight:800;color:#1b365d;">Est. ${escapeHtml(c.pos)}</div>
+          <div style="font-size:11.5px;color:#475569;">Sec ${escapeHtml(c.sec)} ${escapeHtml(c.twp)} ${escapeHtml(c.rng)} (BLM GIS Search Only)</div>
+          <div style="font-size:11px;font-family:monospace;margin:4px 0;">${c.lat.toFixed(6)}, ${c.lng.toFixed(6)}</div>
+          ${db ? `<div style="font-size:11.5px;font-weight:700;color:#0369a1;margin-bottom:6px;">~${db.distFt} ft ${db.bearing} from you</div>` : ""}
+          <button type="button" class="btn btn-primary btn-sm btn-use-est" style="width:100%;">Log This Corner</button>
+        `;
+        wrap.querySelector(".btn-use-est").onclick = () => applyEstimatedCornerToForm(c);
+        marker.bindPopup(wrap);
+        return marker;
+      }
+
+      function clearEstimatedCorners() {
+        if (estCornerLayer) estCornerLayer.clearLayers();
+        const clr = document.getElementById("btnClearEstCorners");
+        if (clr) clr.classList.add("hidden");
+      }
+
+      async function estimateClosestCornerToMe() {
+        if (!navigator.geolocation) { showToast("GPS not supported on this device."); return; }
+        switchView("view-map");
+        if (!initMapIfNeeded()) return;
+        showToast("Getting GPS & querying BLM PLSS...");
+        navigator.geolocation.getCurrentPosition(async (pos) => {
+          const myLat = pos.coords.latitude;
+          const myLng = pos.coords.longitude;
+          updateUserLocationOnMap(myLat, myLng, pos.coords.accuracy, false);
+          try {
+            const feat = await fetchBlmSectionAtPoint(myLat, myLng);
+            if (!feat) { showToast("No BLM PLSS section found at your GPS location."); return; }
+            const corners = computeSectionCornersFromPolygon(feat);
+            if (!corners.length) { showToast("Could not compute corners from BLM polygon."); return; }
+            let best = corners[0], bestDist = Infinity;
+            for (const c of corners) {
+              const d = Math.hypot((c.lat - myLat) * 364000, (c.lng - myLng) * 364000 * Math.cos(myLat * Math.PI / 180));
+              if (d < bestDist) { bestDist = d; best = c; }
+            }
+            clearEstimatedCorners();
+            const m = renderEstimatedCornerPin(best, myLat, myLng, true);
+            document.getElementById("btnClearEstCorners").classList.remove("hidden");
+            leafletMap.fitBounds([[myLat, myLng], [best.lat, best.lng]], { padding: [55, 55], maxZoom: 17 });
+            setTimeout(() => m.openPopup(), 250);
+          } catch (err) {
+            showToast("BLM PLSS lookup failed: " + err.message);
+          }
+        }, (err) => showToast("GPS error: " + err.message), { enableHighAccuracy: true, timeout: 10000 });
+      }
+
+      async function showAllSectionCornersOnMap() {
+        switchView("view-map");
+        if (!initMapIfNeeded()) return;
+        showToast("Querying BLM PLSS section corners...");
+        let refLat = userLocMarker ? userLocMarker.getLatLng().lat : null;
+        let refLng = userLocMarker ? userLocMarker.getLatLng().lng : null;
+        const target = (refLat != null && refLng != null)
+          ? { lat: refLat, lng: refLng }
+          : leafletMap.getCenter();
+        try {
+          const feat = await fetchBlmSectionAtPoint(target.lat, target.lng);
+          if (!feat) { showToast("Pan map over a PLSS section or enable GPS first."); return; }
+          const corners = computeSectionCornersFromPolygon(feat);
+          if (!corners.length) { showToast("Could not compute corners from BLM polygon."); return; }
+          clearEstimatedCorners();
+          const bnds = [];
+          corners.forEach((c) => {
+            renderEstimatedCornerPin(c, refLat, refLng, false);
+            bnds.push([c.lat, c.lng]);
+          });
+          document.getElementById("btnClearEstCorners").classList.remove("hidden");
+          leafletMap.fitBounds(bnds, { padding: [40, 40], maxZoom: 16 });
+          showToast(`Plotted ${corners.length} estimated corners for Sec ${corners[0].sec} ${corners[0].twp} ${corners[0].rng}`);
+        } catch (err) {
+          showToast("BLM PLSS lookup failed: " + err.message);
+        }
+      }
+
+      function zoomToMyLocation() {
+        if (!navigator.geolocation) { showToast("GPS not supported on this device."); return; }
+        if (!initMapIfNeeded()) return;
+        showToast("Locating...");
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            updateUserLocationOnMap(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, true);
+          },
+          (err) => showToast("GPS error: " + err.message),
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+        );
+      }
+
       function initMapIfNeeded() {
         const mapEl = document.getElementById("surveyMap");
         if (typeof L === "undefined") {
@@ -2273,6 +2597,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         if (document.getElementById("toggleTownship").checked) townshipLayer.addTo(leafletMap);
         if (document.getElementById("togglePlss").checked) sectionLayer.addTo(leafletMap);
 
+        estCornerLayer = L.layerGroup().addTo(leafletMap);
         markerGroup = L.layerGroup().addTo(leafletMap);
         leafletMap.on("moveend", refreshAllOverlays);
         leafletMap.on("zoomend", refreshMapMarkers);
@@ -2404,6 +2729,13 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         if (!initMapIfNeeded()) return;
         setTimeout(() => leafletMap.invalidateSize(), 80);
         await refreshMapMarkers(true);
+        if (navigator.geolocation && userLocWatchId === null) {
+          userLocWatchId = navigator.geolocation.watchPosition(
+            (pos) => updateUserLocationOnMap(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy, false),
+            () => {},
+            { enableHighAccuracy: true, maximumAge: 10000 }
+          );
+        }
       }
 
       function createSurveyMarker(lat, lng, log, hasPhoto) {
@@ -2411,10 +2743,15 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         const monAct = (log.details && log.details.monAction) || "";
         const propAct = (log.details && log.details.propAction) || "";
         if ((log.logType === "section_corner" && monAct === "Historical / Record Calculated") ||
-            (log.logType === "property_corner" && propAct === "Historical / Record Calculated")) {
-          svg = `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="12,2.5 21.5,12 12,21.5 2.5,12" fill="none" stroke="#ffffff" stroke-width="5"/><polygon points="12,2.5 21.5,12 12,21.5 2.5,12" fill="none" stroke="#a855f7" stroke-width="2.8" stroke-dasharray="4,2.5"/></svg>`;
+            (log.logType === "property_corner" && propAct === "Historical / Record Calculated") ||
+            (log.logType === "control_bm" && monAct === "Historical / Record Calculated")) {
+          svg = `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="12,3 21,12 12,21 3,12" fill="#111827" stroke="#ffffff" stroke-width="2.5"/></svg>`;
         } else if (log.logType === "section_corner") {
-          svg = `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="12,3 22,20 2,20" fill="none" stroke="#ffffff" stroke-width="5"/><polygon points="12,3 22,20 2,20" fill="none" stroke="#ef4444" stroke-width="2.8"/></svg>`;
+          if (monAct === "Searched - Not Found") {
+            svg = `<svg width="22" height="22" viewBox="0 0 24 24"><path d="M5,5 L19,19 M19,5 L5,19" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round"/><path d="M5,5 L19,19 M19,5 L5,19" stroke="#ef4444" stroke-width="3.2" stroke-linecap="round"/></svg>`;
+          } else {
+            svg = `<svg width="24" height="24" viewBox="0 0 24 24"><polygon points="12,3 22,20 2,20" fill="none" stroke="#ffffff" stroke-width="5"/><polygon points="12,3 22,20 2,20" fill="none" stroke="#ef4444" stroke-width="2.8"/></svg>`;
+          }
         } else if (log.logType === "property_corner") {
           const act = (log.details && log.details.propAction) || "";
           if (act === "Set New Monument") {
@@ -2449,6 +2786,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         markerGroup.clearLayers();
         const filterStatus = document.getElementById("mapStatusFilter").value;
         const filterProj = document.getElementById("mapProjectFilter").value;
+        const filterType = (document.getElementById("mapTypeFilter") && document.getElementById("mapTypeFilter").value) || "all";
         const projects = await idbGetAll("projects");
         const statusByCode = {};
         projects.forEach((p) => { statusByCode[p.code] = p.status || "active"; });
@@ -2461,97 +2799,89 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
           const projStatus = statusByCode[l.projectCode] || "active";
           if (filterStatus !== "all" && projStatus !== filterStatus) return;
           if (filterProj !== "all" && l.projectCode !== filterProj) return;
+          if (filterType === "all_section" && l.logType !== "section_corner") return;
+          if (filterType === "all_property" && l.logType !== "property_corner") return;
+          if (filterType === "control_bm" && l.logType !== "control_bm") return;
+          if (filterType === "other" && ["section_corner", "property_corner", "control_bm"].includes(l.logType)) return;
           const photos = l.photos || [];
-          if (photos.length) {
-            photos.forEach((p) => {
-              const lat = p.lat != null ? p.lat : l.lat;
-              const lng = p.lng != null ? p.lng : l.lng;
-              if (lat == null || lng == null) return;
-              photoPins++;
-              bounds.push([lat, lng]);
-              const ptLabel = p.pointNum ? `Pt #${escapeHtml(p.pointNum)} • ` : "";
-              const summary = buildDetailSummary(l);
-              const popupHtml = `
-                <div style="min-width:190px;font-family:system-ui,sans-serif;">
-                  <div style="font-weight:700;color:#1b365d;margin-bottom:3px;">${escapeHtml(l.projectCode)} • ${ptLabel}${escapeHtml(p.tag)}</div>
-                  ${summary ? `<div style="font-size:11.5px;color:#2c5282;font-weight:600;margin-bottom:3px;">${escapeHtml(summary)}</div>` : ""}
-                  <div style="font-size:11.5px;color:#475569;margin-bottom:6px;">Facing ${escapeHtml(p.dir)} • ${formatTime(p.takenAt)}</div>
-                  ${p.dataUrl ? `<img src="${p.dataUrl}" style="width:100%;max-height:130px;object-fit:cover;border-radius:6px;margin-bottom:6px;" alt="Site photo" />` : ""}
-                  <div style="font-size:11px;font-family:monospace;">${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}</div>
-                  ${l.notes ? `<div style="font-size:12px;margin-top:4px;">${escapeHtml(l.notes)}</div>` : ""}
-                </div>
-              `;
-              rawPins.push({ lat, lng, log: l, hasPhoto: true, popupHtml });
-            });
-          } else if (l.lat != null && l.lng != null) {
-            bounds.push([l.lat, l.lng]);
-            const summary = buildDetailSummary(l);
-            const popupHtml = `
-              <div style="font-family:system-ui,sans-serif;">
-                <div style="font-weight:700;color:#1b365d;">${escapeHtml(l.projectCode)} • ${escapeHtml(l.logType)}</div>
-                ${summary ? `<div style="font-size:11.5px;color:#2c5282;font-weight:600;margin-top:2px;">${escapeHtml(summary)}</div>` : ""}
-                <div style="font-size:11.5px;color:#475569;">${formatTime(l.occurredAt)}</div>
-                ${l.notes ? `<div style="font-size:12px;margin-top:4px;">${escapeHtml(l.notes)}</div>` : ""}
-              </div>
-            `;
-            rawPins.push({ lat: l.lat, lng: l.lng, log: l, hasPhoto: false, popupHtml });
-          }
+          const firstPhotoWithGps = photos.find((p) => p.lat != null && p.lng != null);
+          const lat = l.lat != null ? l.lat : (firstPhotoWithGps ? firstPhotoWithGps.lat : null);
+          const lng = l.lng != null ? l.lng : (firstPhotoWithGps ? firstPhotoWithGps.lng : null);
+          if (lat == null || lng == null) return;
+          photoPins += photos.length;
+          bounds.push([lat, lng]);
+          const summary = buildDetailSummary(l);
+          const photosHtml = photos.length
+            ? `<div style="margin-top:6px;max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">` +
+              photos.map((p, idx) => {
+                const ptLabel = p.pointNum ? `Pt #${escapeHtml(p.pointNum)} • ` : "";
+                return `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:4px;background:#f8fafc;">
+                  <div style="font-size:11px;font-weight:700;color:#1b365d;margin-bottom:2px;">Photo ${idx + 1}: ${ptLabel}${escapeHtml(p.tag || "Photo")} (${escapeHtml(p.dir || "—")})</div>
+                  ${p.dataUrl
+                    ? `<img src="${p.dataUrl}" style="width:100%;max-height:120px;object-fit:cover;border-radius:4px;" alt="Site photo" />`
+                    : (p.path
+                        ? `<div class="lazy-photo-wrap" data-log-id="${escapeHtml(l.id)}" data-photo-idx="${idx}"><button type="button" class="btn btn-outline btn-sm btn-load-photo" style="padding:3px 8px;font-size:11px;">Load Photo (${escapeHtml((p.name || "file").slice(-18))})</button></div>`
+                        : `<div style="font-size:10.5px;color:#64748b;">Stored in Supabase</div>`)}
+                </div>`;
+              }).join("") + `</div>`
+            : "";
+          const popupHtml = `
+            <div style="min-width:210px;max-width:270px;font-family:system-ui,sans-serif;">
+              <div style="font-weight:700;color:#1b365d;">${escapeHtml(l.projectCode)} • ${escapeHtml(l.logType)}${photos.length ? ` (${photos.length} photo${photos.length > 1 ? "s" : ""})` : ""}</div>
+              ${summary ? `<div style="font-size:11.5px;color:#2c5282;font-weight:600;margin-top:2px;">${escapeHtml(summary)}</div>` : ""}
+              <div style="font-size:11.5px;color:#475569;">${formatTime(l.occurredAt)}</div>
+              <div style="font-size:11px;font-family:monospace;margin-top:2px;">${Number(lat).toFixed(6)}, ${Number(lng).toFixed(6)}</div>
+              ${l.notes ? `<div style="font-size:12px;margin-top:4px;">${escapeHtml(l.notes)}</div>` : ""}
+              ${photosHtml}
+            </div>
+          `;
+          rawPins.push({ lat, lng, log: l, hasPhoto: photos.length > 0, popupHtml });
         });
 
         if (fitToPins === true && bounds.length) {
           leafletMap.fitBounds(bounds, { padding: [36, 36], maxZoom: 17 });
         }
 
-        // Pixel-aware spiderfying for overlapping pins within 14px
-        const placed = new Array(rawPins.length).fill(false);
-        const pts = rawPins.map((pin) => leafletMap.latLngToLayerPoint([pin.lat, pin.lng]));
-
-        for (let i = 0; i < rawPins.length; i++) {
-          if (placed[i]) continue;
-          const group = [i];
-          placed[i] = true;
-          for (let j = i + 1; j < rawPins.length; j++) {
-            if (placed[j]) continue;
-            if (Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) < 14) {
-              group.push(j);
-              placed[j] = true;
-            }
-          }
-
-          if (group.length === 1) {
-            const p = rawPins[i];
-            createSurveyMarker(p.lat, p.lng, p.log, p.hasPhoto).bindPopup(p.popupHtml).addTo(markerGroup);
-          } else {
-            const centerLat = group.reduce((sum, idx) => sum + rawPins[idx].lat, 0) / group.length;
-            const centerLng = group.reduce((sum, idx) => sum + rawPins[idx].lng, 0) / group.length;
-            const centerPt = leafletMap.latLngToLayerPoint([centerLat, centerLng]);
-            L.circleMarker([centerLat, centerLng], {
-              radius: 3.5,
-              color: "#ffffff",
-              weight: 1.5,
-              fillColor: "#0f172a",
-              fillOpacity: 1
-            }).addTo(markerGroup);
-
-            const radiusPx = Math.min(46, 22 + group.length * 3);
-            group.forEach((pinIdx, k) => {
-              const angle = (2 * Math.PI * k) / group.length - Math.PI / 2;
-              const offsetPt = L.point(
-                centerPt.x + radiusPx * Math.cos(angle),
-                centerPt.y + radiusPx * Math.sin(angle)
-              );
-              const outLl = leafletMap.layerPointToLatLng(offsetPt);
-              L.polyline([[centerLat, centerLng], [outLl.lat, outLl.lng]], {
-                color: "#ffffff",
-                weight: 1.8,
-                dashArray: "3,4",
-                opacity: 0.9
-              }).addTo(markerGroup);
-              const p = rawPins[pinIdx];
-              createSurveyMarker(outLl.lat, outLl.lng, p.log, p.hasPhoto).bindPopup(p.popupHtml).addTo(markerGroup);
+        rawPins.forEach((p) => {
+          const m = createSurveyMarker(p.lat, p.lng, p.log, p.hasPhoto).bindPopup(p.popupHtml);
+          m.on("popupopen", (ev) => {
+            const popEl = ev.popup.getElement();
+            if (!popEl) return;
+            popEl.querySelectorAll(".btn-load-photo").forEach((btn) => {
+              btn.onclick = async () => {
+                const wrap = btn.closest(".lazy-photo-wrap");
+                const logId = wrap && wrap.dataset.logId;
+                const pIdx = wrap ? parseInt(wrap.dataset.photoIdx, 10) : -1;
+                if (!logId || pIdx < 0) return;
+                if (!isEffectivelyOnline()) { showToast("Offline — photo not cached locally."); return; }
+                const logRec = await idbGet("logs", logId);
+                const photoRec = logRec && logRec.photos && logRec.photos[pIdx];
+                if (!photoRec || !photoRec.path) return;
+                btn.disabled = true;
+                btn.textContent = "Loading...";
+                try {
+                  await ensureFreshSession();
+                  const baseUrl = (appSettings.supaUrl || "").replace(/\/+$/, "");
+                  const bucket = (appSettings.supaBucket || "project-attachments").trim();
+                  const pRes = await fetch(`${baseUrl}/storage/v1/object/${bucket}/${photoRec.path}`, { headers: authHeaders() });
+                  if (!pRes.ok) throw new Error(`HTTP ${pRes.status}`);
+                  const pBlob = await pRes.blob();
+                  const dataUrl = await blobToDataUrl(pBlob);
+                  photoRec.dataUrl = dataUrl;
+                  await idbPut("logs", logRec);
+                  wrap.innerHTML = photoRec.path.toLowerCase().endsWith(".pdf")
+                    ? `<a href="${dataUrl}" download="${escapeHtml(photoRec.name || "attachment.pdf")}" class="btn btn-outline btn-sm" style="display:inline-block;padding:3px 8px;font-size:11px;">Open Cached PDF</a>`
+                    : `<img src="${dataUrl}" style="width:100%;max-height:120px;object-fit:cover;border-radius:4px;" alt="Site photo" />`;
+                } catch (err) {
+                  btn.disabled = false;
+                  btn.textContent = "Retry Load Photo";
+                  showToast("Photo fetch failed: " + err.message);
+                }
+              };
             });
-          }
-        }
+          });
+          m.addTo(markerGroup);
+        });
 
         document.getElementById("mapPinCount").textContent =
           `Showing ${photoPins} photo pin(s) & ${bounds.length - photoPins} log pin(s) with GPS coordinates.`;
@@ -2826,7 +3156,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
             const p = log.photos[i];
             const blob = dataUrlToBlob(p.dataUrl);
             const mime = blob.type || "image/jpeg";
-            const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/heic" ? "heic" : "jpg";
+            const ext = mime === "application/pdf" ? "pdf" : mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : mime === "image/heic" ? "heic" : "jpg";
             const path = `field_logs/${log.projectCode}/${log.id}/${p.id}.${ext}`;
             const uploadRes = await fetch(`${baseUrl}/storage/v1/object/${bucket}/${path}`, {
               method: "POST",
@@ -2998,7 +3328,10 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         });
       }
 
-      async function fetchProjectLogsFromSupabase() {
+      async function fetchProjectLogsFromSupabase(opts) {
+        const options = opts && typeof opts === "object" && !("isTrusted" in opts) ? opts : {};
+        const boundsOnly = Boolean(options.boundsOnly);
+        const downloadPhotos = Boolean(options.downloadPhotos);
         if (!isEffectivelyOnline()) {
           showToast("Device is offline. Connect to fetch remote logs.");
           return;
@@ -3008,12 +3341,27 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
           return;
         }
         const baseUrl = appSettings.supaUrl.replace(/\/+$/, "");
-        const key = appSettings.supaKey.trim();
         const bucket = (appSettings.supaBucket || "project-attachments").trim();
 
-        showToast("Fetching project logs from Supabase...");
+        let queryUrl = `${baseUrl}/rest/v1/field_survey_logs?select=*&order=occurred_at.desc&limit=250`;
+        if (boundsOnly && leafletMap) {
+          const b = leafletMap.getBounds();
+          const s = b.getSouth().toFixed(6);
+          const n = b.getNorth().toFixed(6);
+          const w = b.getWest().toFixed(6);
+          const e = b.getEast().toFixed(6);
+          queryUrl = `${baseUrl}/rest/v1/field_survey_logs?select=*&lat=gte.${s}&lat=lte.${n}&lng=gte.${w}&lng=lte.${e}&order=occurred_at.desc&limit=500`;
+        } else {
+          const filterProj = (document.getElementById("mapProjectFilter") && document.getElementById("mapProjectFilter").value) || "all";
+          if (filterProj !== "all") {
+            queryUrl = `${baseUrl}/rest/v1/field_survey_logs?select=*&project_code=eq.${encodeURIComponent(filterProj)}&order=occurred_at.desc&limit=500`;
+          }
+        }
+
+        showToast(downloadPhotos ? "Caching map area pins & photos offline..." : (boundsOnly ? "Pulling pins in current map view..." : "Fetching log metadata (no photos)..."));
         try {
-          const res = await fetch(`${baseUrl}/rest/v1/field_survey_logs?select=*&order=occurred_at.desc&limit=200`, {
+          await ensureFreshSession();
+          const res = await fetch(queryUrl, {
             headers: authHeaders()
           });
           if (!res.ok) {
@@ -3037,7 +3385,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
             for (const rp of remotePhotos) {
               const cached = existingPhotos.find((ep) => ep.path === rp.path || (ep.takenAt === rp.takenAt && ep.tag === rp.tag));
               let dataUrl = cached ? cached.dataUrl : "";
-              if (!dataUrl && rp.path) {
+              if (downloadPhotos && !dataUrl && rp.path) {
                 try {
                   const pRes = await fetch(`${baseUrl}/storage/v1/object/${bucket}/${rp.path}`, {
                     headers: authHeaders()
@@ -3243,8 +3591,8 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         document.getElementById("nad83LngInput").addEventListener("change", syncNadToWgs);
         document.getElementById("btnSaveLog").addEventListener("click", saveFieldLog);
 
-        // Photo Upload (Uncompressed Original) + Per-Photo GPS
-        document.getElementById("photoInput").addEventListener("change", async (e) => {
+        // Photo & Document Upload (Uncompressed Original) + Per-Photo GPS
+        const handleAttachmentSelect = async (e) => {
           const files = Array.from(e.target.files || []);
           if (!files.length) return;
           const pointNum = document.getElementById("photoPointNum").value.trim();
@@ -3279,7 +3627,9 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
           }
           e.target.value = "";
           renderDraftPhotos();
-        });
+        };
+        document.getElementById("photoCameraInput").addEventListener("change", handleAttachmentSelect);
+        document.getElementById("photoDocInput").addEventListener("change", handleAttachmentSelect);
 
         document.getElementById("draftPhotoGrid").addEventListener("click", (e) => {
           const btn = e.target.closest("[data-remove-photo]");
@@ -3369,7 +3719,9 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
           }
         });
 
-        document.getElementById("btnFetchLogs").addEventListener("click", fetchProjectLogsFromSupabase);
+        document.getElementById("btnFetchLogs").addEventListener("click", () => fetchProjectLogsFromSupabase({ boundsOnly: false, downloadPhotos: false }));
+        document.getElementById("btnPullMapArea").addEventListener("click", () => fetchProjectLogsFromSupabase({ boundsOnly: true, downloadPhotos: false }));
+        document.getElementById("btnCacheMapOffline").addEventListener("click", () => fetchProjectLogsFromSupabase({ boundsOnly: true, downloadPhotos: true }));
         document.getElementById("btnSyncNow").addEventListener("click", () => syncPendingLogs());
         document.getElementById("statusPill").addEventListener("click", () => {
           if (isEffectivelyOnline()) syncPendingLogs();
@@ -3560,6 +3912,16 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
           await refreshMapMarkers(true);
         });
         document.getElementById("mapProjectFilter").addEventListener("change", () => refreshMapMarkers(true));
+        document.getElementById("mapTypeFilter").addEventListener("change", () => refreshMapMarkers(true));
+        document.getElementById("btnZoomToMe").addEventListener("click", zoomToMyLocation);
+        document.getElementById("btnClosestCorner").addEventListener("click", estimateClosestCornerToMe);
+        document.getElementById("btnShowSectionCorners").addEventListener("click", showAllSectionCornersOnMap);
+        document.getElementById("btnClearEstCorners").addEventListener("click", clearEstimatedCorners);
+        document.getElementById("btnFormClosestCorner").addEventListener("click", estimateClosestCornerToMe);
+        document.getElementById("btnFormAllCorners").addEventListener("click", showAllSectionCornersOnMap);
+        document.getElementById("toggleEst16th").addEventListener("change", () => {
+          if (estCornerLayer && estCornerLayer.getLayers().length > 1) showAllSectionCornersOnMap();
+        });
         document.getElementById("btnFitMapPins").addEventListener("click", () => refreshMapMarkers(true));
         document.getElementById("btnCenterMe").addEventListener("click", () => {
           if (!navigator.geolocation || !leafletMap) return;
