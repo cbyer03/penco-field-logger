@@ -2525,8 +2525,12 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
             clearEstimatedCorners();
             const m = renderEstimatedCornerPin(best, myLat, myLng, true);
             document.getElementById("btnClearEstCorners").classList.remove("hidden");
-            leafletMap.fitBounds([[myLat, myLng], [best.lat, best.lng]], { padding: [55, 55], maxZoom: 17 });
-            setTimeout(() => m.openPopup(), 250);
+            if (Math.abs(myLat - best.lat) < 0.00015 && Math.abs(myLng - best.lng) < 0.00015) {
+              leafletMap.setView([best.lat, best.lng], 17);
+            } else {
+              leafletMap.fitBounds([[myLat, myLng], [best.lat, best.lng]], { padding: [55, 55], maxZoom: 17 });
+            }
+            setTimeout(() => m.openPopup(), 300);
           } catch (err) {
             showToast("BLM PLSS lookup failed: " + err.message);
           }
@@ -2599,8 +2603,11 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
 
         estCornerLayer = L.layerGroup().addTo(leafletMap);
         markerGroup = L.layerGroup().addTo(leafletMap);
-        leafletMap.on("moveend", refreshAllOverlays);
-        leafletMap.on("zoomend", refreshMapMarkers);
+        let overlayDebounce = null;
+        leafletMap.on("moveend", () => {
+          if (overlayDebounce) clearTimeout(overlayDebounce);
+          overlayDebounce = setTimeout(refreshAllOverlays, 250);
+        });
         refreshAllOverlays();
         return true;
       }
@@ -2812,18 +2819,9 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
           bounds.push([lat, lng]);
           const summary = buildDetailSummary(l);
           const photosHtml = photos.length
-            ? `<div style="margin-top:6px;max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">` +
-              photos.map((p, idx) => {
-                const ptLabel = p.pointNum ? `Pt #${escapeHtml(p.pointNum)} • ` : "";
-                return `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:4px;background:#f8fafc;">
-                  <div style="font-size:11px;font-weight:700;color:#1b365d;margin-bottom:2px;">Photo ${idx + 1}: ${ptLabel}${escapeHtml(p.tag || "Photo")} (${escapeHtml(p.dir || "—")})</div>
-                  ${p.dataUrl
-                    ? `<img src="${p.dataUrl}" style="width:100%;max-height:120px;object-fit:cover;border-radius:4px;" alt="Site photo" />`
-                    : (p.path
-                        ? `<div class="lazy-photo-wrap" data-log-id="${escapeHtml(l.id)}" data-photo-idx="${idx}"><button type="button" class="btn btn-outline btn-sm btn-load-photo" style="padding:3px 8px;font-size:11px;">Load Photo (${escapeHtml((p.name || "file").slice(-18))})</button></div>`
-                        : `<div style="font-size:10.5px;color:#64748b;">Stored in Supabase</div>`)}
-                </div>`;
-              }).join("") + `</div>`
+            ? `<div class="popup-photos-host" data-log-id="${escapeHtml(l.id)}" style="margin-top:6px;max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;">
+                <div style="font-size:11px;color:#475569;">Loading ${photos.length} attachment(s)...</div>
+              </div>`
             : "";
           const popupHtml = `
             <div style="min-width:210px;max-width:270px;font-family:system-ui,sans-serif;">
@@ -2844,18 +2842,36 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
 
         rawPins.forEach((p) => {
           const m = createSurveyMarker(p.lat, p.lng, p.log, p.hasPhoto).bindPopup(p.popupHtml);
-          m.on("popupopen", (ev) => {
+          m.on("popupopen", async (ev) => {
             const popEl = ev.popup.getElement();
             if (!popEl) return;
-            popEl.querySelectorAll(".btn-load-photo").forEach((btn) => {
+            const host = popEl.querySelector(".popup-photos-host");
+            if (!host) return;
+            const logId = host.dataset.logId;
+            const logRec = logId ? await idbGet("logs", logId) : null;
+            const phList = (logRec && logRec.photos) || [];
+            if (!phList.length) { host.innerHTML = ""; return; }
+            host.innerHTML = phList.map((ph, idx) => {
+              const ptLabel = ph.pointNum ? `Pt #${escapeHtml(ph.pointNum)} • ` : "";
+              const isPdf = (ph.name || ph.path || "").toLowerCase().endsWith(".pdf") || (ph.dataUrl || "").startsWith("data:application/pdf");
+              return `<div style="border:1px solid #e2e8f0;border-radius:6px;padding:4px;background:#f8fafc;">
+                <div style="font-size:11px;font-weight:700;color:#1b365d;margin-bottom:2px;">Photo ${idx + 1}: ${ptLabel}${escapeHtml(ph.tag || "Photo")} (${escapeHtml(ph.dir || "—")})</div>
+                ${ph.dataUrl
+                  ? (isPdf
+                      ? `<a href="${ph.dataUrl}" download="${escapeHtml(ph.name || "attachment.pdf")}" class="btn btn-outline btn-sm" style="display:inline-block;padding:3px 8px;font-size:11px;">Open Cached PDF</a>`
+                      : `<img src="${ph.dataUrl}" style="width:100%;max-height:120px;object-fit:cover;border-radius:4px;" alt="Site photo" />`)
+                  : (ph.path
+                      ? `<div class="lazy-photo-wrap" data-log-id="${escapeHtml(logId)}" data-photo-idx="${idx}"><button type="button" class="btn btn-outline btn-sm btn-load-photo" style="padding:3px 8px;font-size:11px;">Load Photo (${escapeHtml((ph.name || "file").slice(-18))})</button></div>`
+                      : `<div style="font-size:10.5px;color:#64748b;">Stored in Supabase</div>`)}
+              </div>`;
+            }).join("");
+            host.querySelectorAll(".btn-load-photo").forEach((btn) => {
               btn.onclick = async () => {
                 const wrap = btn.closest(".lazy-photo-wrap");
-                const logId = wrap && wrap.dataset.logId;
                 const pIdx = wrap ? parseInt(wrap.dataset.photoIdx, 10) : -1;
-                if (!logId || pIdx < 0) return;
+                if (!logRec || pIdx < 0) return;
                 if (!isEffectivelyOnline()) { showToast("Offline — photo not cached locally."); return; }
-                const logRec = await idbGet("logs", logId);
-                const photoRec = logRec && logRec.photos && logRec.photos[pIdx];
+                const photoRec = logRec.photos && logRec.photos[pIdx];
                 if (!photoRec || !photoRec.path) return;
                 btn.disabled = true;
                 btn.textContent = "Loading...";
@@ -2879,6 +2895,11 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
                 }
               };
             });
+          });
+          m.on("popupclose", (ev) => {
+            const popEl = ev.popup.getElement();
+            const host = popEl && popEl.querySelector(".popup-photos-host");
+            if (host) host.innerHTML = "";
           });
           m.addTo(markerGroup);
         });
