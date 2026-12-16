@@ -840,11 +840,15 @@
               </div>
               <div class="row-2" style="margin-bottom: 12px;">
                 <div>
-                  <label for="coordStatus">Coordinate Status</label>
+                  <label for="coordStatus">Coordinate Source</label>
                   <select id="coordStatus">
-                    <option value="Raw">Raw Coordinates (Field / RTK)</option>
-                    <option value="Adjusted">Adjusted Coordinates (LS / Network)</option>
-                    <option value="OPUS / Static">OPUS / Static Solution</option>
+                    <option value="Unknown" selected>Unknown</option>
+                    <option value="OPUS">OPUS</option>
+                    <option value="RTK GPS base/rover adjusted">RTK GPS base/rover adjusted</option>
+                    <option value="RTK GPS base/rover local ground">RTK GPS base/rover local ground</option>
+                    <option value="Calculated">Calculated</option>
+                    <option value="Digitized">Digitized</option>
+                    <option value="Approximate">Approximate</option>
                   </select>
                 </div>
                 <div>
@@ -1742,7 +1746,49 @@ grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.survey_corners to authenticated;
 grant select, insert, update, delete on public.field_survey_logs to authenticated;
 grant select on public.v_field_survey_photos to authenticated;
-grant execute on function public.is_admin_or_manager() to authenticated;</pre>
+grant execute on function public.is_admin_or_manager() to authenticated;
+
+-- 6. Area & Corridor Survey Records (County Surveys, Road Records, GLO Plats)
+create table if not exists public.survey_records (
+  id uuid primary key default gen_random_uuid(),
+  record_type text not null check (record_type in ('county_survey','road_record','glo_plat','plat_cos','kdot_row')),
+  record_number text not null,
+  record_date date,
+  county_code text,
+  plss_sec text,
+  plss_twp text,
+  plss_rng text,
+  surveyor_name text,
+  drive_url text,
+  notes text,
+  geom_type text not null default 'polygon',
+  geom_geojson jsonb not null,
+  created_by uuid default auth.uid(),
+  created_by_email text,
+  created_at timestamptz not null default now()
+);
+
+alter table public.survey_records enable row level security;
+
+drop policy if exists "Allow survey_records read" on public.survey_records;
+create policy "Allow survey_records read"
+  on public.survey_records for select to authenticated using (true);
+
+drop policy if exists "Allow survey_records insert" on public.survey_records;
+create policy "Allow survey_records insert"
+  on public.survey_records for insert to authenticated with check (true);
+
+drop policy if exists "Allow survey_records update" on public.survey_records;
+create policy "Allow survey_records update"
+  on public.survey_records for update to authenticated
+  using (created_by = auth.uid() or public.is_admin_or_manager());
+
+drop policy if exists "Allow survey_records delete" on public.survey_records;
+create policy "Allow survey_records delete"
+  on public.survey_records for delete to authenticated
+  using (created_by = auth.uid() or public.is_admin_or_manager());
+
+grant select, insert, update, delete on public.survey_records to authenticated;</pre>
       <div class="row-2" style="margin-top:12px;">
         <button type="button" id="btnCopySql" class="btn btn-primary">Copy SQL</button>
         <button type="button" id="btnCloseSqlBottom" class="btn btn-outline">Done</button>
@@ -3115,7 +3161,15 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         if (l.accuracyM) document.getElementById("gpsReadout").dataset.acc = l.accuracyM;
 
         const d = l.details || {};
-        document.getElementById("coordStatus").value = d.coordStatus || "Raw";
+        const csSel = document.getElementById("coordStatus");
+        const csVal = d.coordStatus || "Unknown";
+        if (!Array.from(csSel.options).some((o) => o.value === csVal)) {
+          const opt = document.createElement("option");
+          opt.value = csVal;
+          opt.textContent = csVal;
+          csSel.appendChild(opt);
+        }
+        csSel.value = csVal;
         document.getElementById("gpsRawLogFile").value = d.gpsRawLogFile || "";
         document.getElementById("baseSetupRef").value = d.baseSetupRef || "";
         document.getElementById("fieldNotes").value = l.notes || "";
@@ -3157,7 +3211,7 @@ grant execute on function public.is_admin_or_manager() to authenticated;</pre>
         renderDraftPhotos();
 
         document.getElementById("editModeText").textContent = `Editing ${l.projectCode} (${formatTime(l.occurredAt)})`;
-        document.getElementById("chkSnapPhotosToLogCoords").checked = (d.coordStatus === "Adjusted");
+        document.getElementById("chkSnapPhotosToLogCoords").checked = (d.coordStatus === "Adjusted" || d.coordStatus === "RTK GPS base/rover adjusted" || d.coordStatus === "OPUS");
         document.getElementById("editModeBanner").classList.remove("hidden");
         document.getElementById("btnSaveLog").textContent = "Update Field Log";
         switchView("view-log");
